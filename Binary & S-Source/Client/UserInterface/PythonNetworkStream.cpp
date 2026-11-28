@@ -957,6 +957,17 @@ bool CPythonNetworkStream::SendFestivalOpen()
 
 }
 
+bool CPythonNetworkStream::SendFestivalGuildRanking()
+{
+	TPacketCGFestivGuild packet = {};
+
+	packet.header = HEADER_CG_FESTIVAL;
+	packet.subheader = FEST_CG_REQUEST_RANKING;
+	packet.template_id = 0;
+
+	return Send(sizeof(packet), &packet);
+}
+
 bool CPythonNetworkStream::SendFestivalRenewMissions()
 {
 	TPacketCGFestivGuild packet = {};

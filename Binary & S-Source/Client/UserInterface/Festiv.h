@@ -19,8 +19,48 @@ enum EFestivalGuildSubHeader
 	FEST_GC_GUILD_STATE,
 	FEST_CG_CLAIM_PENDING,
 	FEST_GC_MISSION_UPDATE,
-	FEST_CG_RENEW_MISSIONS
+	FEST_CG_RENEW_MISSIONS,
+	FEST_CG_REQUEST_RANKING,
+	FEST_GC_RANKING,
+	FEST_GC_CHEST_REWARDS
 };
+
+
+#pragma pack(push, 1)
+
+typedef struct SFestivalChestRewardList
+{
+	WORD count;
+} TPacketGCFestivalChestRewardList;
+
+typedef struct SFestivalChestRewardEntry
+{
+	BYTE chest_index;
+	DWORD required_points;
+	DWORD vnum;
+	DWORD weight;
+	WORD min_count;
+	WORD max_count;
+} TPacketGCFestivalChestRewardEntry;
+
+#pragma pack(pop)
+
+#pragma pack(push, 1)
+
+typedef struct SFestivalGuildRankingList
+{
+	BYTE count;
+} TPacketGCFestivalRankingList;
+
+typedef struct SFestivalGuildRankingEntry
+{
+	DWORD rank;
+	DWORD points;
+	BYTE is_self;
+	char name[CHARACTER_NAME_MAX_LEN + 1];
+} TPacketGCFestivalRankingEntry;
+
+#pragma pack(pop)
 
 #pragma pack(push, 1)
 typedef struct SFestivalMissionUpdatePacket

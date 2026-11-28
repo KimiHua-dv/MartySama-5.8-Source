@@ -5082,6 +5082,189 @@ bool CPythonNetworkStream::RecvFestivalPacket()
 	}
 	break;
 
+	case FEST_GC_RANKING:
+	{
+		if (vecBuffer.size() < sizeof(TPacketGCFestivalRankingList))
+		{
+			TraceError("FESTIVAL: payload menor que o cabecalho do ranking");
+			return false;
+		}
+
+		TPacketGCFestivalRankingList* rankingList =
+			reinterpret_cast<TPacketGCFestivalRankingList*>(
+				vecBuffer.data()
+				);
+
+		if (rankingList->count > 11)
+		{
+			TraceError(
+				"FESTIVAL: quantidade invalida no ranking: %u",
+				rankingList->count
+			);
+			return false;
+		}
+
+		const size_t expectedSize =
+			sizeof(TPacketGCFestivalRankingList)
+			+ rankingList->count * sizeof(TPacketGCFestivalRankingEntry);
+
+		if (vecBuffer.size() != expectedSize)
+		{
+			TraceError(
+				"FESTIVAL: tamanho invalido no ranking buffer=%u expected=%u",
+				static_cast<unsigned int>(vecBuffer.size()),
+				static_cast<unsigned int>(expectedSize)
+			);
+			return false;
+		}
+
+		PyCallClassMemberFunc(
+			m_apoPhaseWnd[PHASE_WINDOW_GAME],
+			"ClearFestivalGuildRanking",
+			Py_BuildValue("()")
+		);
+
+		size_t offset = sizeof(TPacketGCFestivalRankingList);
+
+		for (BYTE i = 0; i < rankingList->count; ++i)
+		{
+			TPacketGCFestivalRankingEntry* entry =
+				reinterpret_cast<TPacketGCFestivalRankingEntry*>(
+					vecBuffer.data() + offset
+					);
+
+			PyCallClassMemberFunc(
+				m_apoPhaseWnd[PHASE_WINDOW_GAME],
+				"AppendFestivalGuildRankingEntry",
+				Py_BuildValue(
+					"(isii)",
+					static_cast<int>(entry->rank),
+					entry->name,
+					static_cast<int>(entry->points),
+					static_cast<int>(entry->is_self)
+				)
+			);
+
+			offset += sizeof(TPacketGCFestivalRankingEntry);
+		}
+
+		PyCallClassMemberFunc(
+			m_apoPhaseWnd[PHASE_WINDOW_GAME],
+			"FinishFestivalGuildRanking",
+			Py_BuildValue("(i)", static_cast<int>(rankingList->count))
+		);
+	}
+	break;
+
+	case FEST_GC_CHEST_REWARDS:
+	{
+		if (vecBuffer.size() <
+			sizeof(TPacketGCFestivalChestRewardList))
+		{
+			TraceError(
+				"FESTIVAL: payload de recompensas incompleto"
+			);
+
+			return false;
+		}
+
+		TPacketGCFestivalChestRewardList list = {};
+
+		memcpy(
+			&list,
+			vecBuffer.data(),
+			sizeof(list)
+		);
+
+		const size_t expectedSize =
+			sizeof(TPacketGCFestivalChestRewardList)
+			+ list.count * sizeof(TPacketGCFestivalChestRewardEntry);
+
+		if (vecBuffer.size() != expectedSize)
+		{
+			TraceError(
+				"FESTIVAL: tamanho incorreto da lista de recompensas"
+			);
+
+			return false;
+		}
+
+		// Primeira passagem: validar todas as entradas.
+		size_t offset = sizeof(TPacketGCFestivalChestRewardList);
+
+		for (WORD i = 0; i < list.count; ++i)
+		{
+			TPacketGCFestivalChestRewardEntry entry = {};
+
+			memcpy(
+				&entry,
+				vecBuffer.data() + offset,
+				sizeof(entry)
+			);
+
+			if (entry.chest_index < 1 ||
+				entry.chest_index > 5)
+			{
+				TraceError("FESTIVAL: indice de bau invalido");
+				return false;
+			}
+
+			if (entry.vnum != 0 &&
+				(entry.weight == 0 ||
+					entry.min_count == 0 ||
+					entry.max_count < entry.min_count))
+			{
+				TraceError("FESTIVAL: recompensa invalida");
+				return false;
+			}
+
+			offset += sizeof(entry);
+		}
+
+		PyCallClassMemberFunc(
+			m_apoPhaseWnd[PHASE_WINDOW_GAME],
+			"ClearFestivalChestRewards",
+			Py_BuildValue("()")
+		);
+
+		// Segunda passagem: transferir os dados para Python.
+		offset = sizeof(TPacketGCFestivalChestRewardList);
+
+		for (WORD i = 0; i < list.count; ++i)
+		{
+			TPacketGCFestivalChestRewardEntry entry = {};
+
+			memcpy(
+				&entry,
+				vecBuffer.data() + offset,
+				sizeof(entry)
+			);
+
+			PyCallClassMemberFunc(
+				m_apoPhaseWnd[PHASE_WINDOW_GAME],
+				"AppendFestivalChestReward",
+				Py_BuildValue(
+					"(iiiiii)",
+					static_cast<int>(entry.chest_index),
+					static_cast<int>(entry.required_points),
+					static_cast<int>(entry.vnum),
+					static_cast<int>(entry.weight),
+					static_cast<int>(entry.min_count),
+					static_cast<int>(entry.max_count)
+				)
+			);
+
+			offset += sizeof(entry);
+		}
+
+		PyCallClassMemberFunc(
+			m_apoPhaseWnd[PHASE_WINDOW_GAME],
+			"RefreshFestivalChestRewards",
+			Py_BuildValue("()")
+		);
+	}
+	break;
+
 	default:
 	{
 		TraceError(

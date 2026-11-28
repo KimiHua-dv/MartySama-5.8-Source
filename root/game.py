@@ -2420,6 +2420,10 @@ class GameWindow(ui.ScriptWindow):
 		else:
 			dbg.TraceError("FESTIVAL: janela Festival nao existe")
 			
+	def AppendFestivalChestReward(self,chestIndex,requiredPoints,vnum,weight,minCount,maxCount):
+		if self.Festival:
+			self.Festival.AppendFestivalChestReward(chestIndex,requiredPoints,vnum,weight,minCount,maxCount)
+			
 	def UpdateFestivalGuildState(self,total_points,reward_progress,pending_points,claimed_chests,
 		pending_200,pending_500,pending_1000,pending_1500,pending_2000,
 		accepted_missions,personal_contribution,contribution_rank,renewal_count,
@@ -2445,6 +2449,23 @@ class GameWindow(ui.ScriptWindow):
 				event_started_at,
 				event_ends_at
 			)
+			
+	def ClearFestivalGuildRanking(self):
+		if self.Festival:
+			self.Festival.ClearFestivalGuildRanking()
+
+	def AppendFestivalGuildRankingEntry(self, rank, name, points, is_self):
+		if self.Festival:
+			self.Festival.AppendFestivalGuildRankingEntry(
+				rank,
+				name,
+				points,
+				is_self
+			)
+
+	def FinishFestivalGuildRanking(self, count):
+		if self.Festival:
+			self.Festival.FinishFestivalGuildRanking(count)
 			
 	def ReloadItemShop(self):
 

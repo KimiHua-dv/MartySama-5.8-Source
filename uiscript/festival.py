@@ -173,9 +173,51 @@ window = {
 				{
 					"name": "painel_central_cima",
 					"type" : "expanded_image",
-					"image" : "festival/central.tga",
+					"image" : "festival/central2.tga",
 					"x": 162, "y": 30,
 					# "width": 372, "height": 70,
+				},
+				{
+					"name": "event_description_1",
+					"type": "text",
+					"x": 172,
+					"y": 55,
+					"text": "Concluam missões, somem pontos e",
+				},
+				{
+					"name": "event_description_2",
+					"type": "text",
+					"x": 172,
+					"y": 67,
+					"text": "levem sua guilda à vitória!",
+				},
+				{
+					"name": "event_description_3",
+					"type": "text",
+					"x": 172,
+					"y": 78,
+					"text": "Trabalho em equipe faz a diferença!",
+				},
+				{
+					"name": "event_remaining",
+					"type": "text",
+					"x": 390,
+					"y": 40,
+					"text": "Tempo restante: --d --:--:--",
+				},
+				{
+					"name": "event_period_start",
+					"type": "text",
+					"x": 390,
+					"y": 61,
+					"text": "De --/--/----",
+				},
+				{
+					"name": "event_period_end",
+					"type": "text",
+					"x": 390,
+					"y": 72,
+					"text": "Até --/--/----",
 				},
 				{
 					"name": "painel_central",
@@ -185,11 +227,22 @@ window = {
 					"children":
 					(
 						{
-							"name" : "Missoes","type" : "horizontalbar","style" : ("attach",),"x" : 6,"y" : 6,"width" : 360,
+							"name" : "central_header",
+							"type" : "horizontalbar",
+							"style" : ("attach",),
+							"x" : 6,
+							"y" : 6,
+							"width" : 360,
 							"children" :
 							(
-								{ "name":"TitleName", "type":"text", "x":15, "y":0, "text":"Missões", "align":"center" },
-
+								{
+									"name": "central_header_text",
+									"type": "text",
+									"x": 15,
+									"y": 0,
+									"text": "Missões",
+									"align": "center"
+								},
 							),
 						},
 						{
@@ -223,6 +276,58 @@ window = {
 							"default_image" : "festival/bt_01_1.tga",
 							"over_image" : "festival/bt_02_1.tga",
 							"down_image" : "festival/bt_03_1.tga",
+						},
+					),
+				},
+				
+				{
+					"name": "ranking_panel",
+					"type": "thinboard_circle",
+					"x": 162,
+					"y": 102,
+					"width": 372,
+					"height": 433,
+					"children":
+					(
+						{
+							"name": "ranking_title_bar",
+							"type": "horizontalbar",
+							"style": ("attach",),
+							"x": 6,
+							"y": 6,
+							"width": 360,
+							"children":
+							(
+								{
+									"name": "ranking_title",
+									"type": "text",
+									"x": 15,
+									"y": 0,
+									"text": "Classificação da Guilda",
+									"align": "center",
+								},
+							),
+						},
+						{
+							"name": "ranking_col_position",
+							"type": "text",
+							"x": 14,
+							"y": 34,
+							"text": "Pos.",
+						},
+						{
+							"name": "ranking_col_player",
+							"type": "text",
+							"x": 65,
+							"y": 34,
+							"text": "Jogador",
+						},
+						{
+							"name": "ranking_col_points",
+							"type": "text",
+							"x": 280,
+							"y": 34,
+							"text": "Pontos",
 						},
 					),
 				},

@@ -4629,4 +4629,368 @@ namespace Festival
 		return true;
 	}
 
+	void SendGuildRanking(LPCHARACTER ch)
+	{
+		if (!ch || !ch->GetDesc())
+			return;
+
+		CGuild* guild = ch->GetGuild();
+
+		if (!guild)
+			return;
+
+		const DWORD guildID = guild->GetID();
+		const DWORD playerID = ch->GetPlayerID();
+
+		if (guildID == 0 || playerID == 0)
+			return;
+
+		// ---------------------------------------------------------
+		// Busca todos os membros da guilda e soma os pontos
+		// efetivamente concedidos durante a edicao atual.
+		//
+		// Nao filtrar cycle_id: renovacoes manuais arquivam
+		// missoes concluidas com cycle_id = 0.
+		// ---------------------------------------------------------
+
+		auto rankingMsg = DBManager::instance().DirectQuery(
+			"SELECT "
+				"member.pid, "
+				"player.name, "
+				"COALESCE(SUM(mission.points), 0) AS points "
+			"FROM srv1_player.guild_member AS member "
+			"INNER JOIN srv1_player.player AS player "
+				"ON player.id = member.pid "
+			"LEFT JOIN srv1_player.festival_guild_mission AS mission "
+				"ON mission.event_id = %u "
+				"AND mission.guild_id = %u "
+				"AND mission.player_id = member.pid "
+				"AND mission.status = 'COMPLETED' "
+				"AND mission.points_awarded = 1 "
+			"WHERE member.guild_id = %u "
+			"GROUP BY member.pid, player.name "
+			"ORDER BY points DESC, player.name ASC",
+			FESTIVAL_EVENT_ID,
+			guildID,
+			guildID
+		);
+
+		SQLResult* rankingResult = GetSelectResult(
+			rankingMsg,
+			"consultar classificacao da guilda"
+		);
+
+		if (!rankingResult)
+			return;
+
+		std::vector<TPacketGCFestivalRankingEntry> entries;
+
+		TPacketGCFestivalRankingEntry selfEntry = {};
+		bool hasSelfEntry = false;
+		bool selfInTopTen = false;
+
+		DWORD previousPoints = 0;
+		DWORD previousRank = 0;
+		DWORD positivePlayers = 0;
+		DWORD rowIndex = 0;
+
+		MYSQL_ROW row;
+
+		while ((row = mysql_fetch_row(rankingResult->pSQLResult)))
+		{
+			if (!row[0] || !row[1] || !row[2])
+				continue;
+
+			DWORD memberPID = 0;
+			DWORD points = 0;
+
+			str_to_number(memberPID, row[0]);
+			str_to_number(points, row[2]);
+
+			if (memberPID == 0)
+				continue;
+
+			TPacketGCFestivalRankingEntry entry = {};
+
+			entry.points = points;
+			entry.is_self = (memberPID == playerID) ? 1 : 0;
+
+			// Jogadores sem pontos ainda nao possuem posicao.
+			if (points > 0)
+			{
+				if (points != previousPoints)
+					previousRank = positivePlayers + 1;
+
+				entry.rank = previousRank;
+
+				previousPoints = points;
+				++positivePlayers;
+			}
+			else
+			{
+				entry.rank = 0;
+			}
+
+			strncpy(
+				entry.name,
+				row[1],
+				sizeof(entry.name) - 1
+			);
+
+			if (entry.is_self)
+			{
+				selfEntry = entry;
+				hasSelfEntry = true;
+			}
+
+			// Os dez primeiros entram diretamente na lista.
+			if (rowIndex < 10)
+			{
+				entries.push_back(entry);
+
+				if (entry.is_self)
+					selfInTopTen = true;
+			}
+
+			++rowIndex;
+		}
+
+		// Se o jogador nao estiver entre os dez primeiros,
+		// acrescenta sua propria linha ao final.
+		if (hasSelfEntry && !selfInTopTen)
+			entries.push_back(selfEntry);
+
+		if (entries.size() > 11)
+		{
+			sys_err(
+				"Festival: quantidade invalida de entradas no ranking: %u",
+				static_cast<unsigned int>(entries.size())
+			);
+			return;
+		}
+
+		// ---------------------------------------------------------
+		// Monta o pacote variavel.
+		// ---------------------------------------------------------
+
+		TPacketGCFestivalRankingList payload = {};
+		payload.count = static_cast<BYTE>(entries.size());
+
+		const size_t totalSize =
+			sizeof(TPacketGCFestival)
+			+ sizeof(TPacketGCFestivalRankingList)
+			+ entries.size() * sizeof(TPacketGCFestivalRankingEntry);
+
+		if (totalSize > 0xFFFF)
+			return;
+
+		TPacketGCFestival header = {};
+		header.header = HEADER_GC_FESTIVAL;
+		header.size = static_cast<WORD>(totalSize);
+		header.subheader = FEST_GC_RANKING;
+
+		std::vector<char> buffer(totalSize);
+		size_t offset = 0;
+
+		memcpy(
+			buffer.data() + offset,
+			&header,
+			sizeof(header)
+		);
+		offset += sizeof(header);
+
+		memcpy(
+			buffer.data() + offset,
+			&payload,
+			sizeof(payload)
+		);
+		offset += sizeof(payload);
+
+		for (size_t i = 0; i < entries.size(); ++i)
+		{
+			memcpy(
+				buffer.data() + offset,
+				&entries[i],
+				sizeof(TPacketGCFestivalRankingEntry)
+			);
+
+			offset += sizeof(TPacketGCFestivalRankingEntry);
+		}
+
+		ch->GetDesc()->Packet(buffer.data(), buffer.size());
+
+		sys_log(
+			0,
+			"Festival: ranking enviado para jogador %u, guilda %u, entradas %u",
+			playerID,
+			guildID,
+			static_cast<unsigned int>(entries.size())
+		);
+	}
+	
+	void SendChestRewards(LPCHARACTER ch)
+	{
+		if (!ch)
+			return;
+
+		LPDESC d = ch->GetDesc();
+
+		if (!d)
+			return;
+
+		DBManager& db = DBManager::instance();
+
+		auto pmsg = db.DirectQuery(
+			"SELECT "
+				"c.chest_index, "
+				"c.required_points, "
+				"r.vnum, "
+				"r.weight, "
+				"r.min_count, "
+				"r.max_count "
+			"FROM srv1_player.festival_chests c "
+			"LEFT JOIN srv1_player.festival_chest_rewards r "
+				"ON r.chest_id = c.id AND r.enabled = 1 "
+			"WHERE c.event_id = %u "
+				"AND c.enabled = 1 "
+			"ORDER BY c.chest_index, r.id",
+			FESTIVAL_EVENT_ID
+		);
+
+		SQLResult* pResult = GetSelectResult(
+			pmsg,
+			"consultar recompensas dos baus"
+		);
+
+		if (!pResult)
+			return;
+
+		std::vector<TPacketGCFestivalChestRewardEntry> entries;
+
+		MYSQL_ROW row = NULL;
+
+		while ((row = mysql_fetch_row(pResult->pSQLResult)))
+		{
+			if (!row[0] || !row[1])
+				continue;
+
+			TPacketGCFestivalChestRewardEntry entry = {};
+
+			str_to_number(entry.chest_index, row[0]);
+			str_to_number(entry.required_points, row[1]);
+
+			if (entry.chest_index < 1 || entry.chest_index > 5)
+			{
+				sys_err(
+					"Festival: chest_index invalido: %u",
+					entry.chest_index
+				);
+				continue;
+			}
+
+			// LEFT JOIN: vnum NULL significa que o bau
+			// ainda nao possui recompensas habilitadas.
+			if (row[2] && row[2][0] != '\0')
+			{
+				if (!row[3] || !row[4] || !row[5])
+				{
+					sys_err(
+						"Festival: dados incompletos da recompensa, bau %u",
+						entry.chest_index
+					);
+
+					continue;
+				}
+
+				str_to_number(entry.vnum, row[2]);
+				str_to_number(entry.weight, row[3]);
+				str_to_number(entry.min_count, row[4]);
+				str_to_number(entry.max_count, row[5]);
+
+				if (entry.vnum == 0 ||
+					entry.weight == 0 ||
+					entry.min_count == 0 ||
+					entry.max_count < entry.min_count)
+				{
+					sys_err(
+						"Festival: recompensa invalida, bau %u, vnum %u",
+						entry.chest_index,
+						entry.vnum
+					);
+
+					continue;
+				}
+			}
+
+			entries.push_back(entry);
+		}
+
+		const size_t maxEntries =
+			(0xFFFF
+				- sizeof(TPacketGCFestival)
+				- sizeof(TPacketGCFestivalChestRewardList))
+			/ sizeof(TPacketGCFestivalChestRewardEntry);
+
+		if (entries.size() > maxEntries)
+		{
+			sys_err("Festival: pacote de recompensas excedeu o limite");
+			return;
+		}
+
+		TPacketGCFestival header = {};
+
+		header.header = HEADER_GC_FESTIVAL;
+		header.subheader = FEST_GC_CHEST_REWARDS;
+
+		header.size = static_cast<WORD>(
+			sizeof(TPacketGCFestival)
+			+ sizeof(TPacketGCFestivalChestRewardList)
+			+ entries.size() * sizeof(TPacketGCFestivalChestRewardEntry)
+		);
+
+		TPacketGCFestivalChestRewardList payload = {};
+
+		payload.count = static_cast<WORD>(entries.size());
+
+		std::vector<char> buffer(header.size);
+
+		size_t offset = 0;
+
+		memcpy(
+			buffer.data() + offset,
+			&header,
+			sizeof(header)
+		);
+
+		offset += sizeof(header);
+
+		memcpy(
+			buffer.data() + offset,
+			&payload,
+			sizeof(payload)
+		);
+
+		offset += sizeof(payload);
+
+		for (size_t i = 0; i < entries.size(); ++i)
+		{
+			memcpy(
+				buffer.data() + offset,
+				&entries[i],
+				sizeof(TPacketGCFestivalChestRewardEntry)
+			);
+
+			offset += sizeof(TPacketGCFestivalChestRewardEntry);
+		}
+
+		d->Packet(buffer.data(), buffer.size());
+
+		sys_log(
+			0,
+			"Festival: enviadas %u entradas de recompensas para player %u",
+			static_cast<unsigned int>(entries.size()),
+			ch->GetPlayerID()
+		);
+	}
+	
 }

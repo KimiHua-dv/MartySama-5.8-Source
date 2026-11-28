@@ -1,4 +1,4 @@
-import app, ui, chat, guild, net, uitooltip, localeInfo
+import app, ui, chat, guild, net, uitooltip, localeInfo, item
 
 FESTIVAL_LIST_ACTIVE = 0
 FESTIVAL_LIST_UNAVAILABLE = 1
@@ -135,13 +135,95 @@ class FestivalMissionItem(ui.ListBoxEx.Item):
 			self.progress, self.targetCount, remainingText
 		))
 
+class FestivalChestRewardItem(ui.ListBoxEx.Item):
 
+	def __init__(self, reward):
+		ui.ListBoxEx.Item.__init__(self)
+
+		self.children = []
+
+		self.card = ui.ThinBoardCircle()
+		self.card.SetParent(self)
+		self.card.SetPosition(0, 0)
+		self.card.SetSize(320, 54)
+		self.card.Show()
+
+		def AddText(y, value, width=255):
+			textLine = ui.TextLine()
+			textLine.SetParent(self.card)
+			textLine.SetPosition(55, y)
+			textLine.SetText(value)
+			textLine.SetLimitWidth(width)
+			textLine.Show()
+
+			self.children.append(textLine)
+
+			return textLine
+
+		if not reward or reward["vnum"] <= 0:
+			AddText(18, "Nenhuma recompensa cadastrada")
+			return
+
+		vnum = int(reward["vnum"])
+
+		image = ui.ExpandedImageBox()
+		image.SetParent(self.card)
+		image.SetPosition(7, 7)
+
+		try:
+			item.SelectItem(vnum)
+
+			iconPath = item.GetIconImageFileName()
+			itemName = item.GetItemName()
+
+			if iconPath:
+				image.LoadImage(iconPath)
+
+			imageWidth = image.GetWidth()
+			imageHeight = image.GetHeight()
+
+			if imageWidth > 0 and imageHeight > 0:
+				image.SetScale(
+					40.0 / imageWidth,
+					40.0 / imageHeight
+				)
+
+			image.Show()
+
+		except:
+			itemName = "Item %d" % vnum
+
+		self.children.append(image)
+
+		AddText(5, itemName)
+
+		AddText(
+			25,
+			"Quantidade: %d-%d | Peso: %d" % (
+				reward["min_count"],
+				reward["max_count"],
+				reward["weight"]
+			)
+		)
+		
 class Festival(ui.ScriptWindow):
 	def __init__(self):
 		ui.ScriptWindow.__init__(self)
 
 		self.missions = []
 		self.missionItems = []
+		
+		self.activeTab = "missions"
+
+		self.selectedRewardChest = 1
+
+		self.chestRewardData = {
+			1: {"points": 200, "items": []},
+			2: {"points": 500, "items": []},
+			3: {"points": 1000, "items": []},
+			4: {"points": 1500, "items": []},
+			5: {"points": 2000, "items": []}
+		}
 
 		self.TotalPoints = 0
 		self.RewardProgress = 0
@@ -165,7 +247,7 @@ class Festival(ui.ScriptWindow):
 		self.EventStartedAt = ""
 		self.EventEndsAt = ""
 		self.lastEventSecond = None
-
+		self.rankingRows = []
 		self.LoadWindow()
 
 	def LoadWindow(self):
@@ -197,7 +279,7 @@ class Festival(ui.ScriptWindow):
 		self.missionScrollBar.Hide()
 		self.board.SetCloseEvent(ui.__mem_func__(self.Close))
 		self.mission = self.GetChild("btn_m")
-		self.mission.SetEvent(ui.__mem_func__(self.ReloadMissionVisuals))
+		self.mission.SetEvent(ui.__mem_func__(self.ShowMissionsTab))
 		self.guildName = self.GetChild("Nome")
 		self.guildLevel = self.GetChild("Nivel")
 		self.guildPoint = self.GetChild("Pontos")
@@ -213,7 +295,28 @@ class Festival(ui.ScriptWindow):
 		self.btn_resgate.SetEvent(ui.__mem_func__(self.RewardChest))
 		self.btn_renovar = self.GetChild("renovar")
 		self.btn_renovar.SetEvent(ui.__mem_func__(self.RenewMissions))
+		
+		self.btnRewards = self.GetChild("btn_r")
+		self.btnRewards.SetEvent(ui.__mem_func__(self.ShowRewardTab))
 
+		self.centralHeaderText = self.GetChild(
+			"central_header_text"
+)
+
+		self.rankingPanel = self.GetChild("ranking_panel")
+		self.rankingPanel.Hide()
+
+		self.rankingStatus = ui.TextLine()
+		self.rankingStatus.SetParent(self.rankingPanel)
+		self.rankingStatus.SetPosition(186, 220)
+		self.rankingStatus.SetHorizontalAlignCenter()
+		self.rankingStatus.SetText("")
+		self.rankingStatus.SetOutline()
+		self.rankingStatus.Hide()
+
+		self.btn_classificacao = self.GetChild("btn_c")
+		self.btn_classificacao.SetEvent(ui.__mem_func__(self.ShowRankingTab))
+		
 		self.statusMessages = []
 
 		messages = [
@@ -271,6 +374,11 @@ class Festival(ui.ScriptWindow):
 		self.CreateGuildGauge()
 		self.CreateMissionGauge()
 		self.CreateRewardGauge()
+		
+		self.CreateChestRewardUI()
+		self.ClearFestivalChestRewards()
+
+		self.ShowMissionsTab()
 
 	def RenewMissions(self):
 		net.SendFestivalRenewMissions()
@@ -354,6 +462,7 @@ class Festival(ui.ScriptWindow):
 
 
 	def RefreshMissionList(self):
+
 		for message in self.statusMessages:
 			message.Hide()
 
@@ -361,29 +470,69 @@ class Festival(ui.ScriptWindow):
 		self.missionItems = []
 
 		if self.listStatus == FESTIVAL_LIST_UNAVAILABLE:
+
 			self.missionScrollBar.Hide()
-			for message in self.statusMessages:
-				message.Show()
+
+			if self.activeTab == "missions":
+
+				self.missionListBox.Show()
+
+				for message in self.statusMessages:
+					message.Show()
+
+			else:
+				self.missionListBox.Hide()
+
 			return
 
 		if not self.missions:
+
 			self.missionScrollBar.Hide()
+
+			if self.activeTab == "missions":
+				self.missionListBox.Show()
+			else:
+				self.missionListBox.Hide()
+
 			return
 
 		for mission in self.missions:
-			item = FestivalMissionItem(self, mission)
-			self.missionListBox.AppendItem(item)
-			self.missionItems.append(item)
 
-		if len(self.missions) > 3:
-			self.missionScrollBar.SetMiddleBarSize(
-				min(1.0, 3.0 / float(len(self.missions)))
+			itemEntry = FestivalMissionItem(
+				self,
+				mission
 			)
-			self.missionScrollBar.Show()
-		else:
-			self.missionScrollBar.Hide()
 
-		self.missionScrollBar.SetPos(0)
+			self.missionListBox.AppendItem(
+				itemEntry
+			)
+
+			self.missionItems.append(itemEntry)
+
+		if self.activeTab == "missions":
+
+			self.missionListBox.Show()
+
+			if len(self.missions) > 3:
+
+				self.missionScrollBar.SetMiddleBarSize(
+					min(
+						1.0,
+						3.0 / float(len(self.missions))
+					)
+				)
+
+				self.missionScrollBar.Show()
+
+			else:
+				self.missionScrollBar.Hide()
+
+			self.missionScrollBar.SetPos(0)
+
+		else:
+
+			self.missionListBox.Hide()
+			self.missionScrollBar.Hide()
 
 	def OnUpdate(self):
 		currentTime = app.GetTime()
@@ -734,3 +883,312 @@ class Festival(ui.ScriptWindow):
 			)
 		else:
 			self.eventPeriodEnd.SetText("")
+			
+	def ShowMissionsTab(self):
+		self.activeTab = "missions"
+
+		# Ocultar classificação e garantir que o painel central esteja visível.
+		self.rankingPanel.Hide()
+		self.painel_missoes.Show()
+		self.painel_reconpensa.Show()
+
+		# Restaurar o título.
+		self.centralHeaderText.SetText("Missões")
+
+		# Esconder os controles exclusivos de recompensas.
+		for button in self.rewardTabButtons:
+			button.Hide()
+
+		for chestIndex in range(1, 6):
+			self.rewardLists[chestIndex].Hide()
+			self.rewardScrollBars[chestIndex].Hide()
+
+		# Recriar a visualização das missões conforme o estado atual.
+		self.RefreshMissionList()
+
+
+	def ShowRewardTab(self):
+		self.activeTab = "rewards"
+
+		# Garantir que o painel correto esteja visível.
+		self.rankingPanel.Hide()
+		self.painel_missoes.Show()
+		self.painel_reconpensa.Show()
+
+		# Esconder a lista de missões.
+		self.missionListBox.Hide()
+		self.missionScrollBar.Hide()
+
+		for message in self.statusMessages:
+			message.Hide()
+
+		# Mostrar os botões de seleção dos baús.
+		for button in self.rewardTabButtons:
+			button.Show()
+
+		self.SelectRewardChest(self.selectedRewardChest)
+
+	def ShowRankingTab(self):
+		self.painel_missoes.Hide()
+		self.painel_reconpensa.Hide()
+		self.rankingPanel.Show()
+
+		self.ClearFestivalGuildRanking()
+
+		net.SendFestivalGuildRanking()
+
+	def ClearFestivalGuildRanking(self):
+		for row in self.rankingRows:
+			for textLine in row:
+				textLine.Hide()
+
+		self.rankingRows = []
+
+		self.rankingStatus.SetText("Carregando classificacao...")
+		self.rankingStatus.Show()
+
+	def AppendFestivalGuildRankingEntry(self, rank, name, points, is_self):
+		rank = int(rank)
+		points = int(points)
+		is_self = int(is_self)
+
+		rowY = 60 + len(self.rankingRows) * 30
+
+		rankText = ui.TextLine()
+		rankText.SetParent(self.rankingPanel)
+		rankText.SetPosition(14, rowY)
+
+		if rank > 0:
+			rankText.SetText("%d" % rank)
+		else:
+			rankText.SetText("-")
+
+		nameText = ui.TextLine()
+		nameText.SetParent(self.rankingPanel)
+		nameText.SetPosition(65, rowY)
+
+		if is_self:
+			nameText.SetText("%s (Voce)" % name)
+		else:
+			nameText.SetText(name)
+
+		nameText.SetLimitWidth(205)
+
+		pointsText = ui.TextLine()
+		pointsText.SetParent(self.rankingPanel)
+		pointsText.SetPosition(280, rowY)
+		pointsText.SetText("%d pts" % points)
+
+		for textLine in (rankText, nameText, pointsText):
+			textLine.SetFontName(localeInfo.UI_DEF_FONT)
+			textLine.SetOutline()
+
+			if is_self:
+				textLine.SetPackedFontColor(0xFFFFD27A)
+			else:
+				textLine.SetPackedFontColor(0xFFE6E0D0)
+
+			textLine.Show()
+
+		self.rankingRows.append(
+			(rankText, nameText, pointsText)
+		)
+
+	def FinishFestivalGuildRanking(self, count):
+		if int(count) == 0:
+			self.rankingStatus.SetText(
+				"Nenhum membro encontrado na classificacao."
+			)
+			self.rankingStatus.Show()
+		else:
+			self.rankingStatus.Hide()
+			
+	def CreateChestRewardUI(self):
+
+		self.rewardTabButtons = []
+		self.rewardLists = {}
+		self.rewardScrollBars = {}
+
+		chestLabels = [
+			"200",
+			"500",
+			"1K",
+			"1.5K",
+			"2K"
+		]
+
+		for index in range(1, 6):
+
+			# Botao de selecao do bau.
+			button = ui.Button()
+			button.SetParent(self.painel_missoes)
+
+			button.SetPosition(
+				8 + ((index - 1) * 66),
+				28
+			)
+
+			button.SetUpVisual(
+				"d:/ymir work/ui/public/small_button_01.sub"
+			)
+
+			button.SetOverVisual(
+				"d:/ymir work/ui/public/small_button_02.sub"
+			)
+
+			button.SetDownVisual(
+				"d:/ymir work/ui/public/small_button_03.sub"
+			)
+
+			button.SetText(chestLabels[index - 1])
+
+			button.SetEvent(
+				ui.__mem_func__(self.SelectRewardChest),
+				index
+			)
+
+			button.Show()
+
+			self.rewardTabButtons.append(button)
+
+			# Barra de rolagem individual.
+			scrollBar = ui.ScrollBar()
+			scrollBar.SetParent(self.painel_missoes)
+
+			scrollBar.SetPosition(345, 62)
+			scrollBar.SetScrollBarSize(245)
+
+			scrollBar.Hide()
+
+			# Lista individual do bau.
+			listBox = ui.ListBoxEx()
+			listBox.SetParent(self.painel_missoes)
+
+			listBox.SetPosition(8, 62)
+
+			listBox.SetViewItemCount(4)
+			listBox.SetItemStep(58)
+			listBox.SetItemSize(320, 54)
+
+			listBox.SetScrollBar(scrollBar)
+
+			listBox.Show()
+			listBox.Hide()
+
+			self.rewardLists[index] = listBox
+			self.rewardScrollBars[index] = scrollBar
+
+			button.Hide()
+
+
+	def ClearFestivalChestRewards(self):
+
+		self.chestRewardData = {
+			1: {"points": 200, "items": []},
+			2: {"points": 500, "items": []},
+			3: {"points": 1000, "items": []},
+			4: {"points": 1500, "items": []},
+			5: {"points": 2000, "items": []}
+		}
+
+
+	def AppendFestivalChestReward(self,chestIndex,requiredPoints,vnum,weight,minCount,maxCount):
+		chestIndex = int(chestIndex)
+
+		if chestIndex not in self.chestRewardData:
+			return
+
+		self.chestRewardData[chestIndex]["points"] = int(
+			requiredPoints
+		)
+
+		if int(vnum) <= 0:
+			return
+
+		reward = {
+			"vnum": int(vnum),
+			"weight": int(weight),
+			"min_count": int(minCount),
+			"max_count": int(maxCount)
+		}
+
+		self.chestRewardData[chestIndex]["items"].append(
+			reward
+		)
+
+
+	def RefreshFestivalChestRewards(self):
+
+		for chestIndex in range(1, 6):
+
+			listBox = self.rewardLists[chestIndex]
+			scrollBar = self.rewardScrollBars[chestIndex]
+
+			listBox.RemoveAllItems()
+
+			rewards = self.chestRewardData[
+				chestIndex
+			]["items"]
+
+			if not rewards:
+
+				listBox.AppendItem(
+					FestivalChestRewardItem(None)
+				)
+
+			else:
+
+				for reward in rewards:
+
+					listBox.AppendItem(
+						FestivalChestRewardItem(reward)
+					)
+
+			if len(listBox.itemList) > 4:
+
+				scrollBar.SetMiddleBarSize(
+					min(
+						1.0,
+						4.0 / float(len(listBox.itemList))
+					)
+				)
+
+			scrollBar.SetPos(0)
+
+			scrollBar.Hide()
+
+		if self.activeTab == "rewards":
+			self.SelectRewardChest(
+				self.selectedRewardChest
+			)
+
+
+	def SelectRewardChest(self, chestIndex):
+
+		chestIndex = int(chestIndex)
+
+		if chestIndex not in self.rewardLists:
+			return
+
+		self.selectedRewardChest = chestIndex
+
+		for index in range(1, 6):
+
+			self.rewardLists[index].Hide()
+			self.rewardScrollBars[index].Hide()
+
+		listBox = self.rewardLists[chestIndex]
+		scrollBar = self.rewardScrollBars[chestIndex]
+
+		listBox.Show()
+
+		if len(listBox.itemList) > 4:
+			scrollBar.Show()
+
+		points = self.chestRewardData[
+			chestIndex
+		]["points"]
+
+		self.centralHeaderText.SetText(
+			"Recompensas - Bau de %d pontos" % points
+		)

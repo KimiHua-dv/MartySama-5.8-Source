@@ -888,47 +888,48 @@ void CInputMain::ItemUse(LPCHARACTER ch, const char * data)
 
 void CInputMain::ItemToItem(LPCHARACTER ch, const char * pcData)
 {
-    TPacketCGItemUseToItem * p = (TPacketCGItemUseToItem *) pcData;
+	TPacketCGItemUseToItem * p = (TPacketCGItemUseToItem *) pcData;
 
-    if (ch)
-    {
-        sys_log(0,
-            "ITEM_TO_ITEM DEBUG: Cell=%d TargetCell=%d",
-            p->Cell.cell,
-            p->TargetCell.cell
-        );
+	if (ch)
+	{
+		sys_log(0,
+			"ITEM_TO_ITEM DEBUG: Cell=%d TargetCell=%d",
+			p->Cell.cell,
+			p->TargetCell.cell
+		);
 
-        ch->UseItem(p->Cell, p->TargetCell);
-    }
+		ch->UseItem(p->Cell, p->TargetCell);
+	}
 }
 
 int CInputMain::FestivGuild(LPCHARACTER ch, const char* data)
 {
-    if (!ch || !data)
-        return 0;
+	if (!ch || !data)
+		return 0;
 
-    const SPacketCGFestival* p =
-        reinterpret_cast<const SPacketCGFestival*>(data);
+	const SPacketCGFestival* p =
+		reinterpret_cast<const SPacketCGFestival*>(data);
 
-    switch (p->subheader)
-    {
-        case FEST_GUILD_OPEN:
-        {
-            Festival::SendOpen(ch);
-            Festival::SendMission(ch);
+	switch (p->subheader)
+	{
+		case FEST_GUILD_OPEN:
+		{
+			Festival::SendOpen(ch);
+			Festival::SendMission(ch);
 			Festival::SendGuildState(ch);
-        }
-        break;
-        case FEST_CG_ACCEPT_MISSION:
-        {
-            Festival::AcceptMission(ch, p->template_id);
-            // Reenviar a lista mesmo quando outra pessoa reivindicou primeiro.
-            // Assim o painel mostra o estado atual da missao para a guilda.
-            Festival::SendMission(ch);
+			Festival::SendChestRewards(ch);
+		}
+		break;
+		case FEST_CG_ACCEPT_MISSION:
+		{
+			Festival::AcceptMission(ch, p->template_id);
+			// Reenviar a lista mesmo quando outra pessoa reivindicou primeiro.
+			// Assim o painel mostra o estado atual da missao para a guilda.
+			Festival::SendMission(ch);
 			// Atualiza o contador individual de missoes aceitas.
 			Festival::SendGuildState(ch);
-        }
-        break;
+		}
+		break;
 		
 		case FEST_CG_CLAIM_PENDING:
 		{
@@ -960,14 +961,19 @@ int CInputMain::FestivGuild(LPCHARACTER ch, const char* data)
 			Festival::SendGuildState(ch);
 		}
 		break;
+		
+				case FEST_CG_REQUEST_RANKING:
+		{
+			Festival::SendGuildRanking(ch);
+		}
+		break;
+		default:
+			sys_err("FestivGuild: subheader desconhecido %u",
+				p->subheader);
+			break;
+	}
 
-        default:
-            sys_err("FestivGuild: subheader desconhecido %u",
-                p->subheader);
-            break;
-    }
-
-    return 0;
+	return 0;
 }
 
 //ITEM_SHOP
@@ -1026,32 +1032,32 @@ int CInputMain::ItemShop(LPCHARACTER ch, const char * data)
 }
 int CInputMain::ItemShopAdmin(LPCHARACTER ch, const char* data)
 {
-    const TPacketCGItemShopAdminAddItem* p =
-        reinterpret_cast<const TPacketCGItemShopAdminAddItem*>(data);
+	const TPacketCGItemShopAdminAddItem* p =
+		reinterpret_cast<const TPacketCGItemShopAdminAddItem*>(data);
 
-    switch (p->subheader)
-    {
-        case ITEMSHOP_ADMIN_CG_ADD_ITEM:
-        {
+	switch (p->subheader)
+	{
+		case ITEMSHOP_ADMIN_CG_ADD_ITEM:
+		{
 			sys_err("ENTROU NO HEADER ITEMSHOP ADMIN");
-            ItemShop::AdmAddItem(ch, *p);
-        }
-        break;
+			ItemShop::AdmAddItem(ch, *p);
+		}
+		break;
 
-        case ITEMSHOP_ADMIN_CG_REMOVE_ITEM:
-        {
-            // futuramente
-        }
-        break;
+		case ITEMSHOP_ADMIN_CG_REMOVE_ITEM:
+		{
+			// futuramente
+		}
+		break;
 
-        case ITEMSHOP_ADMIN_CG_UPDATE_ITEM:
-        {
-            // futuramente
-        }
-        break;
-    }
+		case ITEMSHOP_ADMIN_CG_UPDATE_ITEM:
+		{
+			// futuramente
+		}
+		break;
+	}
 
-    return 0;
+	return 0;
 }
 
 
@@ -1545,7 +1551,7 @@ bool CheckComboHack(LPCHARACTER ch, BYTE bArg, DWORD dwTime, bool CheckSpeedHack
 			//		ComboInterval,
 			//		ch->GetValidComboInterval(),
 			//		ch->GetPoint(POINT_ATT_SPEED),
-			//	    ch->IsRiding() ? "yes" : "no");
+			//		ch->IsRiding() ? "yes" : "no");
 		}
 
 		ch->SetComboSequence(1);
@@ -1790,14 +1796,14 @@ void CInputMain::Move(LPCHARACTER ch, const char * data)
 
 	TPacketGCMove pack;
 
-	pack.bHeader      = HEADER_GC_MOVE;
-	pack.bFunc        = pinfo->bFunc;
-	pack.bArg         = pinfo->bArg;
-	pack.bRot         = pinfo->bRot;
-	pack.dwVID        = ch->GetVID();
-	pack.lX           = pinfo->lX;
-	pack.lY           = pinfo->lY;
-	pack.dwTime       = pinfo->dwTime;
+	pack.bHeader	  = HEADER_GC_MOVE;
+	pack.bFunc		= pinfo->bFunc;
+	pack.bArg		 = pinfo->bArg;
+	pack.bRot		 = pinfo->bRot;
+	pack.dwVID		= ch->GetVID();
+	pack.lX		   = pinfo->lX;
+	pack.lY		   = pinfo->lY;
+	pack.dwTime	   = pinfo->dwTime;
 	pack.dwDuration   = (pinfo->bFunc == FUNC_MOVE) ? ch->GetCurrentMoveDuration() : 0;
 
 	ch->PacketAround(&pack, sizeof(TPacketGCMove), ch);
@@ -2259,8 +2265,8 @@ void CInputMain::SafeboxCheckin(LPCHARACTER ch, const char * c_pData)
 
 	if (pkItem->GetCell() >= INVENTORY_MAX_NUM && IS_SET(pkItem->GetFlag(), ITEM_FLAG_IRREMOVABLE))
 	{
-	    ch->ChatPacket(CHAT_TYPE_INFO, LC_TEXT("<창고> 창고로 옮길 수 없는 아이템 입니다."));
-	    return;
+		ch->ChatPacket(CHAT_TYPE_INFO, LC_TEXT("<창고> 창고로 옮길 수 없는 아이템 입니다."));
+		return;
 	}
 
 	if (!pkSafebox->IsEmpty(p->bSafePos, pkItem->GetSize()))
@@ -3421,31 +3427,31 @@ void CInputMain::Acce(LPCHARACTER pkChar, const char* c_pData)
 #ifdef ENABLE_SWITCHBOT_WORLDARD
 void CInputMain::SwitchBotSend(LPCHARACTER ch, const char * data)
 {
-    sys_log(0, "SWITCHBOT DEBUG: SwitchBotSend chamado");
+	sys_log(0, "SWITCHBOT DEBUG: SwitchBotSend chamado");
 
-    struct packet_send_switchbot * pinfo =
-        (struct packet_send_switchbot *) data;
+	struct packet_send_switchbot * pinfo =
+		(struct packet_send_switchbot *) data;
 
-    sys_log(0, "SWITCHBOT DEBUG: subheader recebido=%d",
-        pinfo->subheader);
+	sys_log(0, "SWITCHBOT DEBUG: subheader recebido=%d",
+		pinfo->subheader);
 
-    switch (pinfo->subheader)
-    {
-        case SWITCH_SUB_HEADER_CHANGE:
-        {
-            sys_log(0, "SWITCHBOT DEBUG: CHANGE reconhecido");
+	switch (pinfo->subheader)
+	{
+		case SWITCH_SUB_HEADER_CHANGE:
+		{
+			sys_log(0, "SWITCHBOT DEBUG: CHANGE reconhecido");
 
-            if (CSwitchBonus::Instance().CheckElementsSB(ch))
-            {
-                sys_log(0, "SWITCHBOT DEBUG: CheckElementsSB retornou true");
-                return;
-            }
+			if (CSwitchBonus::Instance().CheckElementsSB(ch))
+			{
+				sys_log(0, "SWITCHBOT DEBUG: CheckElementsSB retornou true");
+				return;
+			}
 
-            sys_log(0, "SWITCHBOT DEBUG: chamando ChangeSB");
+			sys_log(0, "SWITCHBOT DEBUG: chamando ChangeSB");
 
-            CSwitchBonus::Instance().ChangeSB(ch, pinfo->aAttr);
-        }
-        break;
+			CSwitchBonus::Instance().ChangeSB(ch, pinfo->aAttr);
+		}
+		break;
 		
 		case SWITCH_SUB_HEADER_CHANGE_RARE:
 		{
@@ -3463,21 +3469,21 @@ void CInputMain::SwitchBotSend(LPCHARACTER ch, const char * data)
 		}
 		break;
 	
-        case SWITCH_SUB_HEADER_OPEN:
-            sys_log(0, "SWITCHBOT DEBUG: OPEN recebido");
-            CSwitchBonus::Instance().OpenSB(ch);
-            break;
+		case SWITCH_SUB_HEADER_OPEN:
+			sys_log(0, "SWITCHBOT DEBUG: OPEN recebido");
+			CSwitchBonus::Instance().OpenSB(ch);
+			break;
 
-        case SWITCH_SUB_HEADER_CLOSE:
-            sys_log(0, "SWITCHBOT DEBUG: CLOSE recebido");
-            CSwitchBonus::Instance().CloseSB(ch);
-            break;
+		case SWITCH_SUB_HEADER_CLOSE:
+			sys_log(0, "SWITCHBOT DEBUG: CLOSE recebido");
+			CSwitchBonus::Instance().CloseSB(ch);
+			break;
 
-        default:
-            sys_log(0, "SWITCHBOT DEBUG: subheader desconhecido=%d",
-                pinfo->subheader);
-            break;
-    }
+		default:
+			sys_log(0, "SWITCHBOT DEBUG: subheader desconhecido=%d",
+				pinfo->subheader);
+			break;
+	}
 }
 #endif
 

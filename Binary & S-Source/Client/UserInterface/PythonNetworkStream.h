@@ -344,6 +344,7 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool SendFestivalMissionAccept(DWORD templateID);
 		bool SendFestivalClaimPending();
 		bool SendFestivalRenewMissions();
+		bool SendFestivalGuildRanking();
 
 		//item_shop
 		bool SendItemShopOpen();
