@@ -187,24 +187,22 @@ Quando a missão estiver ocupada por outro jogador, substituir o texto genérico
 Para o próprio jogador, apresentar seu progresso e tempo restante.(concluido)
 Manter a validação e a autoridade do estado no servidor.(concluido)
 -Painel Informações(prioridade):
-Exibir a contribuição individual do jogador.
-Exibir sua posição na guilda.
-Exibir o total de renovações.
-Exibir o tempo restante até a próxima renovação automática.
-Atualizar os dados conforme o estado real do servidor.
+Exibir a contribuição individual do jogador.(concluido)
+Exibir sua posição na guilda.(concluido)
+Exibir o total de renovações.(concluido)
+Exibir o tempo restante até a próxima renovação automática.(concluido)
+Atualizar os dados conforme o estado real do servidor.(concluido)
 
 -Renovação de Missoes:
-somente lider da guilda é autorizado
-custo: 300.000 gold retirado do banco da guilda.
-limite de 2 renovaçoes por ciclo.
+somente lider da guilda é autorizado(concluido)
+custo: 300.000 gold retirado do banco da guilda.(concluido)
+limite de 2 renovaçoes por ciclo.(concluido)
 
-Pendências posteriores à interface:
-Revisar FinalizeFestivalEvent() e confirmar sua implementação.(concluido)
-Integrar e validar os três caminhos de encerramento: manual, automático por ends_at e recuperação durante PROCESSING.(concluido)
-Revisar StartEvent() e confirmar que a limpeza só ocorre depois do encerramento e arquivamento da edição anterior.(concluido)
-Remover resets desnecessários de cycle_id e de AUTO_INCREMENT.(concluido)
-Validar o protocolo de disponibilidade da lista de missões (ACTIVE / UNAVAILABLE) em todos os estados do evento.(concluido)
-Testar o ciclo completo de encerramento, histórico e abertura de nova edição.(concluido)
+Botões Laterais e suas funções
+-Aba Recompensas mostrar todas as recompensas separadas por baus da tabela festival_chest_rewards de maneira que fique organizada por baus(200,500,1000,1500,2000) e a cada item adicionado na tabela possa aparecer no client.(scrool para cada distinção de bau para que e tiver varios itens de recompensa possa aparecer todos)
+-Aba regras: Avaliar o sistema e criar as regras e colocar de maneira explicativa dentro da janela.
+-Aba Classificação: monstrar um ranking da propria guilda com 10 posições e caso o proprio pleyer esteja abaixo das 10 posições mostrar em baixo sua posição e pontos.
+-Aba Participações: Mostrar todas as missoes do proprio jogador com o status(concluido,falha), não precisa de toda a descrição da ,missão somente o nome, pontos e status
 
 
 Ao receber este arquivo, comece pelo item 3 e entregue o código completo (servidor, SQL se houver, comandos de compilação e testes), sem etapa prévia de análise.

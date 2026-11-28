@@ -32,23 +32,20 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 - **Concluído:** painel Informações com contribuição individual, posição na guilda, total de renovações e contagem regressiva para a próxima renovação automática.
 - **Concluído:** implementar renovação de missoes pelo lider da guilda custando 300.000 gold da guilda.
 - **concluido:** validar protocolo de disponibilidade da lista (`FESTIVAL_LIST_ACTIVE/UNAVAILABLE`) e testar o ciclo completo entre encerramento, histórico e nova edição.
--**Prioridade:** informaçoes sobre o evento na parte superior do painel como: Nome do evento, frase abaixo do nome: "conclua missões,somem pontos e leve sua guilda a vitoria.Trabalho em equipe faz a diferença", tempo restante para fim do evento com timer.
+- **concluido:** informaçoes sobre o evento na parte superior do painel como: Nome do evento, frase abaixo do nome: "conclua missões,somem pontos e leve sua guilda a vitoria.Trabalho em equipe faz a diferença", tempo restante para fim do evento com timer.
+- **Prioridade:** Configurar demais janelas do painel como: Reconpensas, Regras, Classificação,Participação.
 - **Futuro:** painel histórico de edições.
 
-### Sistema de reinos
-- (preencher status)
-
+### Sistema de reinos- (preencher status)
 ### Fila de Metins
 - (preencher status)
 
 ## 3. Pendências globais (ordem de prioridade)
-Cabeçalho informativo
-- Objetivo: finalizar a identidade visual do painel inicial.
-- Referência: banner enviado em 27/11/2026.
-- Dados: nome, descrição, período e tempo restante da edição.
-- Decisão: utilizar ends_at como fonte de verdade do encerramento.
-- Próximo passo: implementar o cabeçalho, estender o pacote e reposicionar os painéis.
-
+Botões Laterais e suas funções
+-Aba Recompensas mostrar todas as recompensas separadas por baus da tabela festival_chest_rewards de maneira que fique organizada por baus(200,500,1000,1500,2000) e a cada item adicionado na tabela possa aparecer no client.(scrool para cada distinção de bau para que e tiver varios itens de recompensa possa aparecer todos)
+-Aba regras: Avaliar o sistema e criar as regras e colocar de maneira explicativa dentro da janela.
+-Aba Classificação: monstrar um ranking da propria guilda com 10 posições e caso o proprio pleyer esteja abaixo das 10 posições mostrar em baixo sua posição e pontos.
+-Aba Participações: Mostrar todas as missoes do proprio jogador com o status(concluido,falha), não precisa de toda a descrição da ,missão somente o nome, pontos e status
 
 ## 4. Problemas conhecidos / armadilhas
 
