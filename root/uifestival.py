@@ -1,4 +1,4 @@
-import app, ui, chat, guild, net, uitooltip
+import app, ui, chat, guild, net, uitooltip, localeInfo
 
 FESTIVAL_LIST_ACTIVE = 0
 FESTIVAL_LIST_UNAVAILABLE = 1
@@ -173,7 +173,6 @@ class Festival(ui.ScriptWindow):
 		pyScrLoader.LoadScriptFile(self, "uiscript/festival.py")
 
 		self.board = self.GetChild("board")
-		self.eventTitle = self.GetChild("event_title")
 		self.eventDescription1 = self.GetChild("event_description_1")
 		self.eventDescription2 = self.GetChild("event_description_2")
 		self.eventDescription3 = self.GetChild("event_description_3")
@@ -227,14 +226,47 @@ class Festival(ui.ScriptWindow):
 			panelWidth = 372
 			textLine = ui.TextLine()
 			textLine.SetParent(self.painel_missoes)
-			textLine.SetPosition(12, 140 + index * 20)
-			textLine.SetPosition(panelWidth / 2, 140 + index * 20)
+			textLine.SetPosition(12, 145 + index * 20)
+			textLine.SetPosition(panelWidth / 2, 145 + index * 20)
 			textLine.SetHorizontalAlignCenter()
 			textLine.SetText(message)
 			textLine.Hide()
 
 			self.statusMessages.append(textLine)
 		
+				# -------------------------------------------------
+		# Estilizacao do cabecalho do Festival
+		# -------------------------------------------------
+
+		# Descricao
+		eventDescription = [
+			self.eventDescription1,
+			self.eventDescription2,
+			self.eventDescription3
+		]
+
+		for textLine in eventDescription:
+			textLine.SetFontName(localeInfo.UI_DEF_FONT)
+			textLine.SetPackedFontColor(0xFFF2E6D0)
+			textLine.SetOutline()
+			textLine.SetFeather(False)
+
+		# Contagem regressiva
+		self.eventRemaining.SetFontName("Verdana:20")
+		self.eventRemaining.SetPackedFontColor(0xFFFFD27A)
+		self.eventRemaining.SetOutline()
+		self.eventRemaining.SetFeather(True)
+
+		# Periodo do evento
+		for textLine in (
+			self.eventPeriodStart,
+			self.eventPeriodEnd
+		):
+			textLine.SetFontName(localeInfo.UI_DEF_FONT)
+			textLine.SetPackedFontColor(0xFFD8D0C0)
+			textLine.SetOutline()
+			textLine.SetFeather(False)
+			
 		self.RefreshGuildInfos()
 		self.CreateGuildGauge()
 		self.CreateMissionGauge()
@@ -276,7 +308,6 @@ class Festival(ui.ScriptWindow):
 		self.RefreshMissionList()
 
 	def ReloadMissionVisuals(self):
-		chat.AppendChat(3, "Reload")
 		self.RefreshMissionList()
 	
 	def RefreshGuildInfos(self):
@@ -309,9 +340,6 @@ class Festival(ui.ScriptWindow):
 		}
 
 		self.missions.append(mission)
-		chat.AppendChat(3, "[Festival] Missao recebida: %d | total: %d" % (
-			mission["id"], len(self.missions)
-		))
 		self.RefreshMissionList()
 
 	
@@ -685,7 +713,7 @@ class Festival(ui.ScriptWindow):
 			seconds = remaining % 60
 
 			self.eventRemaining.SetText(
-				"Restante: %dd %02d:%02d:%02d" % (
+				"%dd %02d:%02d:%02d" % (
 					days,
 					hours,
 					minutes,

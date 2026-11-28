@@ -2422,11 +2422,29 @@ class GameWindow(ui.ScriptWindow):
 			
 	def UpdateFestivalGuildState(self,total_points,reward_progress,pending_points,claimed_chests,
 		pending_200,pending_500,pending_1000,pending_1500,pending_2000,
-		accepted_missions,personal_contribution,contribution_rank,renewal_count,next_renewal_seconds):
+		accepted_missions,personal_contribution,contribution_rank,renewal_count,
+		next_renewal_seconds,event_remaining_seconds,event_started_at,event_ends_at):
+
 		if self.Festival:
-			self.Festival.UpdateGuildState(total_points,reward_progress,pending_points,claimed_chests,
-				pending_200,pending_500,pending_1000,pending_1500,pending_2000,
-				accepted_missions,personal_contribution,contribution_rank,renewal_count,next_renewal_seconds)
+			self.Festival.UpdateGuildState(
+				total_points,
+				reward_progress,
+				pending_points,
+				claimed_chests,
+				pending_200,
+				pending_500,
+				pending_1000,
+				pending_1500,
+				pending_2000,
+				accepted_missions,
+				personal_contribution,
+				contribution_rank,
+				renewal_count,
+				next_renewal_seconds,
+				event_remaining_seconds,
+				event_started_at,
+				event_ends_at
+			)
 			
 	def ReloadItemShop(self):
 

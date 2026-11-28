@@ -5024,7 +5024,7 @@ bool CPythonNetworkStream::RecvFestivalPacket()
 			m_apoPhaseWnd[PHASE_WINDOW_GAME],
 			"UpdateFestivalGuildState",
 			Py_BuildValue(
-				"(IIIIIIIIIIIIIIIIIss)",
+				"(IIIIIIIIIIIIIIIss)",
 				static_cast<unsigned int>(guildState.total_points),
 				static_cast<unsigned int>(guildState.reward_progress),
 				static_cast<unsigned int>(guildState.pending_points),
