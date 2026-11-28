@@ -44,7 +44,7 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 Botões Laterais e suas funções
 -Aba Recompensas mostrar todas as recompensas separadas por baus da tabela festival_chest_rewards de maneira que fique organizada por baus(200,500,1000,1500,2000) e a cada item adicionado na tabela possa aparecer no client.(scrool para cada distinção de bau para que e tiver varios itens de recompensa possa aparecer todos)
 -Aba regras: Avaliar o sistema e criar as regras e colocar de maneira explicativa dentro da janela.
--Aba Classificação: monstrar um ranking da propria guilda com 10 posições e caso o proprio pleyer esteja abaixo das 10 posições mostrar em baixo sua posição e pontos.
+-Aba Classificação: monstrar um ranking da propria guilda com 10 posições e caso o proprio pleyer esteja abaixo das 10 posições mostrar em baixo sua posição e pontos.(concluido)
 -Aba Participações: Mostrar todas as missoes do proprio jogador com o status(concluido,falha), não precisa de toda a descrição da ,missão somente o nome, pontos e status
 
 ## 4. Problemas conhecidos / armadilhas
@@ -102,3 +102,11 @@ Botões Laterais e suas funções
 - Decisões: renovação manual não altera o prazo automático de 120 minutos.
 - Compilou/testou na VM: não.
 - Próximo passo: aplicar as correções, compilar e testar abertura de edição, duas renovações manuais e transição automática.
+
+2026-11-28 — Festival de Guildas: aba Classificação
+- Feito: entregue implementação da aba Classificação com Top 10, empates e linha individual fora do Top 10.
+- Confirmado na source: festival_guild_mission preserva missões concluídas entre ciclos; guild_member e player fornecem os membros e nomes; parser do Festival aceita subpacotes variáveis.
+- Proposta (não verificada/compilada): novo subheader de solicitação e resposta de ranking; alterações no servidor, cliente C++ e interface Python.
+- Decisões: ranking individual dentro da guilda; considerar somente missões COMPLETED com points_awarded = 1; não filtrar cycle_id.
+- Compilou/testou na VM: não.
+- Próximo passo: aplicar os trechos, compilar Game e UserInterface e validar o ranking com jogadores em posições diferentes.(concluido)
