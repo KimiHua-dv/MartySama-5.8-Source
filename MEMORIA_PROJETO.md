@@ -45,7 +45,7 @@ Botões Laterais e suas funções
 -Aba Recompensas mostrar todas as recompensas separadas por baus da tabela festival_chest_rewards de maneira que fique organizada por baus(200,500,1000,1500,2000) e a cada item adicionado na tabela possa aparecer no client.(scrool para cada distinção de bau para que e tiver varios itens de recompensa possa aparecer todos)(concluido)
 -Aba regras: Avaliar o sistema e criar as regras e colocar de maneira explicativa dentro da janela.(concluido)
 -Aba Classificação: monstrar um ranking da propria guilda com 10 posições e caso o proprio pleyer esteja abaixo das 10 posições mostrar em baixo sua posição e pontos.(concluido)
--Aba Participações: Mostrar todas as missoes do proprio jogador com o status(concluido,falha), não precisa de toda a descrição da ,missão somente o nome, pontos e status
+-Aba Participações: Mostrar todas as missoes do proprio jogador com o status(concluido,falha), não precisa de toda a descrição da ,missão somente o nome, pontos e status(em andamento)
 
 ## 4. Problemas conhecidos / armadilhas
 

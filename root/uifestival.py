@@ -3,6 +3,10 @@ import app, ui, chat, guild, net, uitooltip, localeInfo, item
 FESTIVAL_LIST_ACTIVE = 0
 FESTIVAL_LIST_UNAVAILABLE = 1
 
+FEST_MISSION_AVAILABLE = 0
+FEST_MISSION_IN_PROGRESS = 1
+FEST_MISSION_COMPLETED = 2
+FEST_MISSION_FAILED = 3
 
 class FestivalMissionItem(ui.ListBoxEx.Item):
 	def __init__(self, festival, mission):
@@ -137,7 +141,7 @@ class FestivalMissionItem(ui.ListBoxEx.Item):
 
 class FestivalChestRewardItem(ui.ListBoxEx.Item):
 
-	def __init__(self, reward):
+	def __init__(self, reward, chance=0.0):
 		ui.ListBoxEx.Item.__init__(self)
 
 		self.children = []
@@ -157,7 +161,6 @@ class FestivalChestRewardItem(ui.ListBoxEx.Item):
 			textLine.Show()
 
 			self.children.append(textLine)
-
 			return textLine
 
 		if not reward or reward["vnum"] <= 0:
@@ -199,12 +202,89 @@ class FestivalChestRewardItem(ui.ListBoxEx.Item):
 
 		AddText(
 			25,
-			"Quantidade: %d-%d | Peso: %d" % (
+			"Quantidade: %d-%d | Chance: %.2f%%" % (
 				reward["min_count"],
 				reward["max_count"],
-				reward["weight"]
+				chance
 			)
 		)
+		
+class FestivalRuleItem(ui.ListBoxEx.Item):
+
+	def __init__(self, title, description):
+		ui.ListBoxEx.Item.__init__(self)
+
+		self.children = []
+
+		self.card = ui.ThinBoardCircle()
+		self.card.SetParent(self)
+		self.card.SetPosition(0, 0)
+		self.card.SetSize(340, 56)
+		self.card.Show()
+
+		titleText = ui.TextLine()
+		titleText.SetParent(self.card)
+		titleText.SetPosition(10, 5)
+		titleText.SetText(title)
+		titleText.SetFontName(localeInfo.UI_DEF_FONT)
+		titleText.SetOutline()
+		titleText.SetPackedFontColor(0xFFFFD27A)
+		titleText.Show()
+
+		descriptionText = ui.TextLine()
+		descriptionText.SetParent(self.card)
+		descriptionText.SetPosition(10, 27)
+		descriptionText.SetText(description)
+		descriptionText.SetLimitWidth(320)
+		descriptionText.SetFontName(localeInfo.UI_DEF_FONT)
+		descriptionText.SetOutline()
+		descriptionText.Show()
+
+		self.children.append(titleText)
+		self.children.append(descriptionText)
+		
+class FestivalParticipationItem(ui.ListBoxEx.Item):
+
+	def __init__(self, missionID, title, points, status):
+		ui.ListBoxEx.Item.__init__(self)
+
+		self.children = []
+
+		self.card = ui.ThinBoardCircle()
+		self.card.SetParent(self)
+		self.card.SetPosition(0, 0)
+		self.card.SetSize(340, 56)
+		self.card.Show()
+
+		titleText = ui.TextLine()
+		titleText.SetParent(self.card)
+		titleText.SetPosition(10, 8)
+		titleText.SetText(title)
+		titleText.SetLimitWidth(315)
+		titleText.SetOutline()
+		titleText.Show()
+
+		statusText = ui.TextLine()
+		statusText.SetParent(self.card)
+		statusText.SetPosition(10, 31)
+		statusText.SetOutline()
+
+		if int(status) == FEST_MISSION_COMPLETED:
+			statusText.SetText(
+				"Concluida | Pontos ganhos: %d" % int(points)
+			)
+			statusText.SetPackedFontColor(0xFF80E080)
+
+		else:
+			statusText.SetText(
+				"Falhou | Pontos ganhos: 0"
+			)
+			statusText.SetPackedFontColor(0xFFFF7070)
+
+		statusText.Show()
+
+		self.children.append(titleText)
+		self.children.append(statusText)
 		
 class Festival(ui.ScriptWindow):
 	def __init__(self):
@@ -295,7 +375,9 @@ class Festival(ui.ScriptWindow):
 		self.btn_resgate.SetEvent(ui.__mem_func__(self.RewardChest))
 		self.btn_renovar = self.GetChild("renovar")
 		self.btn_renovar.SetEvent(ui.__mem_func__(self.RenewMissions))
-		
+		self.btn_rules = self.GetChild("btn_re")
+		self.btn_rules.SetEvent(ui.__mem_func__(self.ShowRulesTab))
+
 		self.btnRewards = self.GetChild("btn_r")
 		self.btnRewards.SetEvent(ui.__mem_func__(self.ShowRewardTab))
 
@@ -317,6 +399,9 @@ class Festival(ui.ScriptWindow):
 		self.btn_classificacao = self.GetChild("btn_c")
 		self.btn_classificacao.SetEvent(ui.__mem_func__(self.ShowRankingTab))
 		
+		self.btn_participacao = self.GetChild("btn_p")
+		self.btn_participacao.SetEvent(ui.__mem_func__(self.ShowParticipationTab))
+
 		self.statusMessages = []
 
 		messages = [
@@ -377,9 +462,89 @@ class Festival(ui.ScriptWindow):
 		
 		self.CreateChestRewardUI()
 		self.ClearFestivalChestRewards()
-
+		self.CreateRulesUI()
+		self.CreateParticipationUI()
+		
 		self.ShowMissionsTab()
 
+	def ShowParticipationTab(self):
+
+		self.activeTab = "participations"
+
+		self.rankingPanel.Hide()
+
+		self.painel_missoes.Show()
+		self.painel_reconpensa.Show()
+
+		# Esconder missoes.
+		self.missionListBox.Hide()
+		self.missionScrollBar.Hide()
+
+		for message in self.statusMessages:
+			message.Hide()
+
+		# Esconder recompensas.
+		for button in self.rewardTabButtons:
+			button.Hide()
+
+		for chestIndex in range(1, 6):
+			self.rewardLists[chestIndex].Hide()
+			self.rewardScrollBars[chestIndex].Hide()
+
+		# Esconder regras, se a interface ja estiver criada.
+		if hasattr(self, "rulesListBox"):
+			self.rulesListBox.Hide()
+			self.rulesScrollBar.Hide()
+
+		self.centralHeaderText.SetText("Minhas Participacoes")
+
+		self.participationListBox.Show()
+		self.participationStatus.Show()
+
+		# Solicitar dados atualizados ao servidor.
+		self.ClearFestivalParticipations()
+
+		net.SendFestivalParticipations()
+		
+	def ShowRulesTab(self):
+
+		self.activeTab = "rules"
+
+		# Garantir que o painel central esteja visível.
+		self.rankingPanel.Hide()
+		self.painel_missoes.Show()
+		self.painel_reconpensa.Show()
+
+		# Esconder missões.
+		self.missionListBox.Hide()
+		self.missionScrollBar.Hide()
+		self.participationListBox.Hide()
+		self.participationScrollBar.Hide()
+		self.participationStatus.Hide()
+
+		for message in self.statusMessages:
+			message.Hide()
+
+		# Esconder controles dos baús.
+		for button in self.rewardTabButtons:
+			button.Hide()
+
+		for chestIndex in range(1, 6):
+			self.rewardLists[chestIndex].Hide()
+			self.rewardScrollBars[chestIndex].Hide()
+
+		# Mostrar regras.
+		self.centralHeaderText.SetText("Regras do Festival")
+
+		self.rulesListBox.Show()
+
+		if len(self.rulesListBox.itemList) > 4:
+			self.rulesScrollBar.Show()
+		else:
+			self.rulesScrollBar.Hide()
+
+		self.rulesScrollBar.SetPos(0)
+		
 	def RenewMissions(self):
 		net.SendFestivalRenewMissions()
 	
@@ -889,6 +1054,11 @@ class Festival(ui.ScriptWindow):
 
 		# Ocultar classificação e garantir que o painel central esteja visível.
 		self.rankingPanel.Hide()
+		self.rulesListBox.Hide()
+		self.rulesScrollBar.Hide()
+		self.participationListBox.Hide()
+		self.participationScrollBar.Hide()
+		self.participationStatus.Hide()
 		self.painel_missoes.Show()
 		self.painel_reconpensa.Show()
 
@@ -912,6 +1082,11 @@ class Festival(ui.ScriptWindow):
 
 		# Garantir que o painel correto esteja visível.
 		self.rankingPanel.Hide()
+		self.rulesListBox.Hide()
+		self.rulesScrollBar.Hide()
+		self.participationListBox.Hide()
+		self.participationScrollBar.Hide()
+		self.participationStatus.Hide()
 		self.painel_missoes.Show()
 		self.painel_reconpensa.Show()
 
@@ -929,8 +1104,14 @@ class Festival(ui.ScriptWindow):
 		self.SelectRewardChest(self.selectedRewardChest)
 
 	def ShowRankingTab(self):
+		self.activeTab = "ranking"
 		self.painel_missoes.Hide()
 		self.painel_reconpensa.Hide()
+		self.rulesListBox.Hide()
+		self.rulesScrollBar.Hide()
+		self.participationListBox.Hide()
+		self.participationScrollBar.Hide()
+		self.participationStatus.Hide()
 		self.rankingPanel.Show()
 
 		self.ClearFestivalGuildRanking()
@@ -1017,30 +1198,25 @@ class Festival(ui.ScriptWindow):
 			"2K"
 		]
 
+		# Botões representados pelos ícones dos baús.
 		for index in range(1, 6):
 
-			# Botao de selecao do bau.
 			button = ui.Button()
 			button.SetParent(self.painel_missoes)
 
 			button.SetPosition(
 				8 + ((index - 1) * 66),
-				28
+				20
 			)
 
-			button.SetUpVisual(
-				"d:/ymir work/ui/public/small_button_01.sub"
-			)
+			chestIconOver = "festival/rec_%d.tga" % index
+			chestIconIn = "festival/rec_%d_1.tga" % index
 
-			button.SetOverVisual(
-				"d:/ymir work/ui/public/small_button_02.sub"
-			)
+			button.SetUpVisual(chestIconIn)
+			button.SetOverVisual(chestIconOver)
+			button.SetDownVisual(chestIconIn)
 
-			button.SetDownVisual(
-				"d:/ymir work/ui/public/small_button_03.sub"
-			)
-
-			button.SetText(chestLabels[index - 1])
+			button.SetSize(44, 44)
 
 			button.SetEvent(
 				ui.__mem_func__(self.SelectRewardChest),
@@ -1130,7 +1306,12 @@ class Festival(ui.ScriptWindow):
 				chestIndex
 			]["items"]
 
-			if not rewards:
+			# Somar os pesos de todas as recompensas do baú.
+			totalWeight = sum(
+				reward["weight"] for reward in rewards
+			)
+
+			if not rewards or totalWeight <= 0:
 
 				listBox.AppendItem(
 					FestivalChestRewardItem(None)
@@ -1140,8 +1321,16 @@ class Festival(ui.ScriptWindow):
 
 				for reward in rewards:
 
+					chance = (
+						float(reward["weight"]) /
+						float(totalWeight)
+					) * 100.0
+
 					listBox.AppendItem(
-						FestivalChestRewardItem(reward)
+						FestivalChestRewardItem(
+							reward,
+							chance
+						)
 					)
 
 			if len(listBox.itemList) > 4:
@@ -1154,14 +1343,12 @@ class Festival(ui.ScriptWindow):
 				)
 
 			scrollBar.SetPos(0)
-
 			scrollBar.Hide()
 
 		if self.activeTab == "rewards":
 			self.SelectRewardChest(
 				self.selectedRewardChest
 			)
-
 
 	def SelectRewardChest(self, chestIndex):
 
@@ -1192,3 +1379,197 @@ class Festival(ui.ScriptWindow):
 		self.centralHeaderText.SetText(
 			"Recompensas - Bau de %d pontos" % points
 		)
+
+	def CreateRulesUI(self):
+
+		self.rulesScrollBar = ui.ScrollBar()
+		self.rulesScrollBar.SetParent(self.painel_missoes)
+		self.rulesScrollBar.SetPosition(350, 34)
+		self.rulesScrollBar.SetScrollBarSize(270)
+		self.rulesScrollBar.SetMiddleBarSize(1.0)
+		self.rulesScrollBar.Hide()
+
+		self.rulesListBox = ui.ListBoxEx()
+		self.rulesListBox.SetParent(self.painel_missoes)
+		self.rulesListBox.SetPosition(8, 34)
+		self.rulesListBox.SetViewItemCount(4)
+		self.rulesListBox.SetItemStep(62)
+		self.rulesListBox.SetItemSize(340, 56)
+		self.rulesListBox.SetScrollBar(self.rulesScrollBar)
+
+		rules = [
+			(
+				"Duração do Festival",
+				"Cada edição possui duração prevista de 7 dias."
+			),
+			(
+				"Missões da Guilda",
+				"São disponibilizadas 5 missões a cada ciclo."
+			),
+			(
+				"Limite Individual",
+				"Cada jogador pode aceitar até 2 missões por ciclo."
+			),
+			(
+				"Missões Simultâneas",
+				"Você só pode ter 1 missão em andamento por vez."
+			),
+			(
+				"Prazo das Missões",
+				"Cada missão possui seu próprio limite de tempo."
+			),
+			(
+				"Falha por Expiração",
+				"Missões expiradas são marcadas automaticamente como falha."
+			),
+			(
+				"Pontuação da Guilda",
+				"Os pontos conquistados são acumulados pela guilda."
+			),
+			(
+				"Renovação Manual",
+				"Somente o líder pode renovar pagando 300.000 Gold."
+			),
+			(
+				"Limite de Renovações",
+				"A guilda pode realizar 2 renovações manuais por ciclo."
+			),
+			(
+				"Renovação Automática",
+				"Novas missões são distribuídas ao iniciar outro ciclo."
+			),
+			(
+				"Baús do Festival",
+				"Os marcos são 200, 500, 1.000, 1.500 e 2.000 pontos."
+			),
+			(
+				"Resgate Individual",
+				"Cada jogador possui seus próprios resgates de baús."
+			),
+			(
+				"Sorteio das Recompensas",
+				"As chances dependem dos pesos cadastrados em cada baú."
+			)
+		]
+
+		for title, description in rules:
+			self.rulesListBox.AppendItem(
+				FestivalRuleItem(title, description)
+			)
+
+		totalRules = len(self.rulesListBox.itemList)
+
+		self.rulesScrollBar.SetMiddleBarSize(
+			min(1.0, 4.0 / float(totalRules))
+		)
+
+		self.rulesListBox.Show()
+		self.rulesListBox.Hide()
+		
+	def OnPressEscapeKey(self):
+		self.Hide()
+		return True
+		
+	def OnPressExitKey(self):
+		self.Close()
+		return True
+		
+	
+	def OnMouseWheel(self, nLen):
+
+		if not self.IsShow():
+			return False
+
+		scrollBar = None
+
+		# Aba Missões
+		if self.activeTab == "missions":
+
+			if self.missionListBox.IsShow():
+				scrollBar = self.missionScrollBar
+
+		# Aba Recompensas
+		elif self.activeTab == "rewards":
+
+			chestIndex = self.selectedRewardChest
+
+			if chestIndex in self.rewardLists:
+				if self.rewardLists[chestIndex].IsShow():
+					scrollBar = self.rewardScrollBars[chestIndex]
+
+		# Aba Regras
+		elif self.activeTab == "rules":
+
+			if self.rulesListBox.IsShow():
+				scrollBar = self.rulesScrollBar
+				
+		elif self.activeTab == "participations":
+
+			if self.participationListBox.IsShow():
+				scrollBar = self.participationScrollBar
+				
+		# Sem lista ou barra visível: não consumir o evento.
+		if not scrollBar or not scrollBar.IsShow():
+			return False
+
+		if nLen > 0:
+			scrollBar.OnUp()
+		else:
+			scrollBar.OnDown()
+
+		return True
+		
+	def CreateParticipationUI(self):
+
+		self.participationScrollBar = ui.ScrollBar()
+		self.participationScrollBar.SetParent(self.painel_missoes)
+		self.participationScrollBar.SetPosition(350, 34)
+		self.participationScrollBar.SetScrollBarSize(270)
+		self.participationScrollBar.Hide()
+
+		self.participationListBox = ui.ListBoxEx()
+		self.participationListBox.SetParent(self.painel_missoes)
+		self.participationListBox.SetPosition(8, 34)
+		self.participationListBox.SetViewItemCount(4)
+		self.participationListBox.SetItemStep(62)
+		self.participationListBox.SetItemSize(340, 56)
+		self.participationListBox.SetScrollBar(
+			self.participationScrollBar
+		)
+		self.participationListBox.Hide()
+
+		self.participationStatus = ui.TextLine()
+		self.participationStatus.SetParent(self.painel_missoes)
+		self.participationStatus.SetPosition(186, 180)
+		self.participationStatus.SetHorizontalAlignCenter()
+		self.participationStatus.SetOutline()
+		self.participationStatus.SetText("")
+		self.participationStatus.Hide()
+	
+	def ClearFestivalParticipations(self):
+		self.participationListBox.RemoveAllItems()
+		self.participationStatus.SetText("Carregando participacoes...")
+		self.participationStatus.Show()
+		self.participationScrollBar.Hide()
+
+
+	def AppendFestivalParticipation(self,missionID,title,points,status):
+		item = FestivalParticipationItem(missionID,title,points,status)
+		self.participationListBox.AppendItem(item)
+
+
+	def FinishFestivalParticipations(self, count):
+		count = int(count)
+		if count == 0:
+			self.participationStatus.SetText("Nenhuma participacao concluida ou falhada.")
+			self.participationStatus.Show()
+		else:
+			self.participationStatus.Hide()
+		total = len(self.participationListBox.itemList)
+		if total > 4:
+			self.participationScrollBar.SetMiddleBarSize(min(1.0, 4.0 / float(total)))
+			self.participationScrollBar.Show()
+		else:
+			self.participationScrollBar.Hide()
+		self.participationScrollBar.SetPos(0)
+		

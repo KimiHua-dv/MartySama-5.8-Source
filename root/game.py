@@ -2420,9 +2420,49 @@ class GameWindow(ui.ScriptWindow):
 		else:
 			dbg.TraceError("FESTIVAL: janela Festival nao existe")
 			
-	def AppendFestivalChestReward(self,chestIndex,requiredPoints,vnum,weight,minCount,maxCount):
+	def ClearFestivalChestRewards(self):
 		if self.Festival:
-			self.Festival.AppendFestivalChestReward(chestIndex,requiredPoints,vnum,weight,minCount,maxCount)
+			self.Festival.ClearFestivalChestRewards()
+
+	def ClearFestivalParticipations(self):
+		if self.Festival:
+			self.Festival.ClearFestivalParticipations()
+
+
+	def AppendFestivalParticipation(self, missionID, title, points, status):
+		if self.Festival:
+			self.Festival.AppendFestivalParticipation(
+				missionID,
+				title,
+				points,
+				status
+			)
+
+
+	def FinishFestivalParticipations(self, count):
+		if self.Festival:
+			self.Festival.FinishFestivalParticipations(count)
+
+	def AppendFestivalChestReward(self, chestIndex, requiredPoints,
+								  vnum, weight, minCount, maxCount):
+		if self.Festival:
+			self.Festival.AppendFestivalChestReward(
+				chestIndex,
+				requiredPoints,
+				vnum,
+				weight,
+				minCount,
+				maxCount
+			)
+		else:
+			dbg.TraceError(
+				"FESTIVAL: janela nao existe ao adicionar recompensa"
+			)
+
+
+	def RefreshFestivalChestRewards(self):
+		if self.Festival:
+			self.Festival.RefreshFestivalChestRewards()
 			
 	def UpdateFestivalGuildState(self,total_points,reward_progress,pending_points,claimed_chests,
 		pending_200,pending_500,pending_1000,pending_1500,pending_2000,

@@ -38,6 +38,7 @@ namespace Festival
 	bool RenewGuildMissions(LPCHARACTER ch);
 	void SendGuildRanking(LPCHARACTER ch);
 	void SendChestRewards(LPCHARACTER ch);
+	void SendPlayerParticipations(LPCHARACTER ch);
 }
 
 enum EFestivalGuildHeader
@@ -56,9 +57,29 @@ enum EFestivalGuildSubHeader
 	FEST_GC_MISSION_UPDATE,
 	FEST_CG_RENEW_MISSIONS,
 	 FEST_CG_REQUEST_RANKING,
-    FEST_GC_RANKING,
-	FEST_GC_CHEST_REWARDS
+	FEST_GC_RANKING,
+	FEST_GC_CHEST_REWARDS,
+	FEST_CG_REQUEST_PARTICIPATIONS,
+	FEST_GC_PARTICIPATIONS
 };
+
+
+#pragma pack(push, 1)
+
+typedef struct SFestivalParticipationList
+{
+    WORD count;
+} TPacketGCFestivalParticipationList;
+
+typedef struct SFestivalParticipationEntry
+{
+    DWORD mission_id;
+    DWORD points;
+    BYTE status;
+    char title[101];
+} TPacketGCFestivalParticipationEntry;
+
+#pragma pack(pop)
 
 #pragma pack(push, 1)
 

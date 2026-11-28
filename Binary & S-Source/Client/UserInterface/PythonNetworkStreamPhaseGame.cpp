@@ -5265,6 +5265,119 @@ bool CPythonNetworkStream::RecvFestivalPacket()
 	}
 	break;
 
+	case FEST_GC_PARTICIPATIONS:
+	{
+		if (vecBuffer.size() <
+			sizeof(TPacketGCFestivalParticipationList))
+		{
+			TraceError(
+				"FESTIVAL: payload de participacoes incompleto"
+			);
+			return false;
+		}
+
+		TPacketGCFestivalParticipationList list = {};
+
+		memcpy(
+			&list,
+			vecBuffer.data(),
+			sizeof(list)
+		);
+
+		if (list.count > 590)
+		{
+			TraceError(
+				"FESTIVAL: quantidade de participacoes invalida"
+			);
+			return false;
+		}
+
+		const size_t expectedSize =
+			sizeof(TPacketGCFestivalParticipationList)
+			+ list.count * sizeof(TPacketGCFestivalParticipationEntry);
+
+		if (vecBuffer.size() != expectedSize)
+		{
+			TraceError(
+				"FESTIVAL: tamanho incorreto do pacote de participacoes"
+			);
+			return false;
+		}
+
+		// Validar todas as entradas antes de atualizar a interface.
+		size_t offset =
+			sizeof(TPacketGCFestivalParticipationList);
+
+		for (WORD i = 0; i < list.count; ++i)
+		{
+			TPacketGCFestivalParticipationEntry entry = {};
+
+			memcpy(
+				&entry,
+				vecBuffer.data() + offset,
+				sizeof(entry)
+			);
+
+			entry.title[sizeof(entry.title) - 1] = '\0';
+
+			if (entry.status != FEST_MISSION_COMPLETED &&
+				entry.status != FEST_MISSION_FAILED)
+			{
+				TraceError(
+					"FESTIVAL: status invalido na participacao"
+				);
+				return false;
+			}
+
+			offset += sizeof(entry);
+		}
+
+		PyCallClassMemberFunc(
+			m_apoPhaseWnd[PHASE_WINDOW_GAME],
+			"ClearFestivalParticipations",
+			Py_BuildValue("()")
+		);
+
+		offset = sizeof(TPacketGCFestivalParticipationList);
+
+		for (WORD i = 0; i < list.count; ++i)
+		{
+			TPacketGCFestivalParticipationEntry entry = {};
+
+			memcpy(
+				&entry,
+				vecBuffer.data() + offset,
+				sizeof(entry)
+			);
+
+			entry.title[sizeof(entry.title) - 1] = '\0';
+
+			PyCallClassMemberFunc(
+				m_apoPhaseWnd[PHASE_WINDOW_GAME],
+				"AppendFestivalParticipation",
+				Py_BuildValue(
+					"(isii)",
+					static_cast<int>(entry.mission_id),
+					entry.title,
+					static_cast<int>(entry.points),
+					static_cast<int>(entry.status)
+				)
+			);
+
+			offset += sizeof(entry);
+		}
+
+		PyCallClassMemberFunc(
+			m_apoPhaseWnd[PHASE_WINDOW_GAME],
+			"FinishFestivalParticipations",
+			Py_BuildValue(
+				"(i)",
+				static_cast<int>(list.count)
+			)
+		);
+	}
+	break;
+
 	default:
 	{
 		TraceError(
