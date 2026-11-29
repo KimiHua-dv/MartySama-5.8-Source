@@ -1,0 +1,502 @@
+RELATORIO TECNICO — AUTO HUNT 100% SERVER-SIDE Metin2 / MartySama 5.8
+Data: 29/11/2026 Repositorio:
+https://github.com/KimiHua-dv/MartySama-5.8-Source
+
+OBJETIVO E CONCLUSAO EXECUTIVA Este relatorio consolida a auditoria
+anterior do pacote AutoHunt V2 e a investigacao da implementacao real da
+MartySama 5.8. O objetivo e construir um Auto Hunt em que o servidor
+decida alvos, movimentacao, combate, habilidades e uso de itens. O
+cliente sera interface, configuracao e exibicao de estado.
+
+Conclusao: a source ja possui mecanismos nativos para movimentar
+jogadores, executar combate, usar habilidades, usar itens, buscar
+entidades proximas e agendar eventos por personagem. A movimentacao e
+tecnicamente viavel usando Goto() + SendMovePacket(), mas Goto() nao faz
+pathfinding e Sync() nao verifica colisao ao longo do trajeto. Para uso
+em mapas reais sera necessario criar navegacao com validacao de terreno
+e desvio de obstaculos.
+
+Nao foram alterados arquivos da source. Nao houve compilacao nem testes
+na VM.
+
+1.  DOCUMENTOS DO PROJETO Foram lidos:
+
+-   MEMORIA_PROJETO.md:
+    https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/MEMORIA_PROJETO.md
+-   AGENTS.md:
+    https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/AGENTS.md
+
+A memoria confirma MartySama 5.8, FreeBSD 14.4 no servidor e Windows 11
+no cliente. Nao havia decisao ou implementacao de Auto Hunt registrada
+nas secoes 1 a 4. AGENTS.md exige que futuras etapas de desenvolvimento
+entreguem codigo concreto, caminhos, dependencias, comandos FreeBSD e
+testes. Esta etapa foi de investigacao e documentacao, conforme
+solicitado.
+
+2.  AUDITORIA DO PACOTE AUTOHUNT V2 ENVIADO ANTERIORMENTE O pacote
+    otomatikavv2.zip foi analisado em conversa anterior. Foram
+    identificadas 75 entradas, com UI Python, C++ do cliente e trechos
+    de integracao para o servidor. Entre os arquivos: root/uiautohunt.py
+    (cerca de 401 linhas), game.py, interfacemodule.py,
+    networkmodule.py, PythonPlayer.cpp, PythonCharacterManager.cpp,
+    PythonMiniMap.cpp, PythonNetworkStreamCommand.cpp,
+    InstanceBaseBattle.cpp, char.cpp/.h, char_affect.cpp, char_item.cpp,
+    cmd.cpp e cmd_general.cpp.
+
+Arquitetura observada: - CPythonPlayer::AutoHuntLoop() executa durante a
+atualizacao do cliente. - A busca percorre personagens/monstros
+conhecidos pelo cliente. - O cliente decide alvo, movimento, ataque e
+uso de skills. - O servidor recebe comandos como /auto_hunt start e
+/auto_hunt end; do_auto_hunt chama GetAutoHuntCommand(argument), mas
+isso nao implementa um controlador autonomo no servidor. - Se o cliente
+fechar/travar/desconectar, a automacao para.
+
+Fragilidades observadas: - Limite de seis slots de skill (condicao j >
+5). - Buffs identificados por IDs hardcoded 62, 76, 93 e 17. - Busca usa
+a posicao inicial como referencia de distancia; nao necessariamente a
+posicao atual. - Colisao testada em segmento com cerca de 100 amostras;
+verificacao do ultimo trecho nao e robusta. - Teste de colisao nao e
+pathfinding. - Busca repetida sem alvo pode consumir CPU em mapas
+cheios. - Temporizador de itens e atualizado no cliente sem confirmacao
+explicita de uso aceito pelo servidor. - Lista fixa de itens 70038,
+72049 e 71016. - Alcance customizado nao e preservado ao Auto Login;
+volta ao padrao 60. - Parte do codigo de uso de itens no servidor esta
+comentada; uso efetivo e acionado pelo cliente. - Parser de
+configuracoes deve ser auditado antes de qualquer reutilizacao. - O
+pacote sugere affect IDs 830/831; nao importar sem verificar conflitos.
+
+Aproveitavel: interface visual, recursos graficos e organizacao dos
+controles. Nao aproveitar o controlador, busca de alvos, movimentacao,
+combate ou temporizadores client-side.
+
+3.  MOVIMENTACAO SERVER-SIDE Arquivos:
+
+-   Server/game/src/char.cpp
+-   Server/game/src/char_state.cpp
+-   Server/game/src/input_main.cpp
+-   Server/game/src/entity.cpp
+-   Server/game/src/packet.h
+-   Client/UserInterface/PythonNetworkStreamPhaseGameActor.cpp
+-   Client/UserInterface/PythonNetworkStreamPhaseGame.cpp
+-   Client/UserInterface/PythonNetworkStream.cpp
+-   Client/UserInterface/Packet.h
+
+3.1 CHARACTER::Goto() char.cpp, aproximadamente linha 2882. - Atualiza
+m_posDest. - Chama CalculateMoveDuration(). - Define duracao do
+estado. - Entra em m_stateMove. - Nao envia, por si so, o pacote de
+movimento. - Nao verifica CanMove(), IsDead(), ATTR_BLOCK ou
+ATTR_OBJECT.
+
+3.2 CHARACTER::StateMove() char_state.cpp, aproximadamente linha 715. -
+Calcula progresso entre m_posStart e m_posDest. - Interpola coordenadas
+linearmente. - Chama Move(x,y). - Para PC, atualiza SECTREE
+periodicamente e trata stamina. - Ao chegar, retorna o jogador para
+idle.
+
+3.3 Move() e Sync() char.cpp: Move() linha aproximada 3015; Sync() linha
+aproximada 2789. Move() chama OnMove() e Sync(). Sync() verifica se
+existe SECTREE no destino, atualiza XYZ e reinsere a entidade quando
+muda de setor. Nao verifica ATTR_BLOCK/ATTR_OBJECT ao longo do segmento.
+Portanto, Goto() e deslocamento linear, nao um pathfinder.
+
+3.4 Pacote de movimento char.cpp: SendMovePacket() aproximadamente linha
+3028. SendMovePacket() monta TPacketGCMove com EncodeMovePacket() e
+chama PacketView(). entity.cpp: CEntity::PacketView() aproximadamente
+linha 78. PacketView() envia para entidades na visao e tambem para a
+propria entidade (this). Isso permite que um movimento iniciado pelo
+servidor seja comunicado ao cliente do proprio jogador e aos
+observadores.
+
+No movimento normal iniciado pelo cliente, CInputMain::Move() usa
+PacketAround(…, ch), excluindo o proprio jogador porque o cliente ja
+iniciou a animacao localmente. No Auto Hunt, a ordem parte do servidor;
+SendMovePacket()/PacketView() e o caminho nativo apropriado para
+notificar tambem o proprio cliente.
+
+3.5 Fluxo normal de movimento input_main.cpp: CInputMain::Move(),
+aproximadamente linha 1665. - Verifica CanMove(). - Valida o tipo de
+movimento. - Para FUNC_MOVE, verifica velocidade diferente de zero. -
+Atualiza rotacao e tempo de parada. - Chama Goto(destino). - Monta
+TPacketGCMove e envia para observadores.
+
+O Auto Hunt deve repetir as validacoes pertinentes, chamar Goto() e
+enviar o pacote pelo caminho server-to-client. Nao precisa simular um
+pacote do cliente.
+
+3.6 Cliente - PythonNetworkStreamPhaseGame.cpp: parser de
+HEADER_GC_CHARACTER_MOVE, aproximadamente linha 316. -
+PythonNetworkStreamPhaseGameActor.cpp: RecvCharacterMovePacket(),
+aproximadamente linha 353; le TPacketGCMove e encaminha para
+MoveActor(). - PythonNetworkStream.cpp: registra o tamanho de
+TPacketGCMove, aproximadamente linha 48. - Client Packet.h:
+HEADER_GC_CHARACTER_MOVE tem o mesmo valor numerico do HEADER_GC_MOVE do
+servidor, aproximadamente linha 154.
+
+Conclusao: ja existe protocolo de movimento. Nao e necessario criar um
+pacote novo para cada deslocamento. Ainda precisa ser testado no cliente
+se o pacote server-initiated anima corretamente o proprio personagem.
+
+3.7 Colisao e navegacao sectree_manager.cpp: - IsAttackablePosition(),
+linha aproximada 743. - IsMovablePosition(), linha aproximada 753. -
+GetMovablePosition(), linha aproximada 763.
+
+IsMovablePosition() verifica SECTREE e rejeita ATTR_BLOCK/ATTR_OBJECT.
+GetMovablePosition() procura uma coordenada vizinha caminhavel; nao
+calcula rota completa.
+
+Nao foi encontrado pathfinder geral pronto na cadeia analisada.
+Recomendacao: 1. Testar segmento direto amostrando pontos intermediarios
+com IsMovablePosition(). 2. Se livre, usar Goto(). 3. Se bloqueado, usar
+A* limitado numa grade consultada por IsMovablePosition(). 4. Impedir
+diagonal por cantos bloqueados. 5. Suavizar rota e executar um waypoint
+por vez. 6. Sem rota, abandonar alvo temporariamente e procurar outro.
+Tamanho de celula e limite de busca precisam ser medidos nos mapas;
+nenhum valor foi confirmado.
+
+4.  EVENTOS E CICLO DE VIDA Arquivos: event.h, event.cpp, char.h,
+    char.cpp, char_manager.cpp.
+
+event.h declara event_create/event_create_ex e event_cancel.
+event.cpp: - event_create_ex() cria e agenda evento. - event_cancel()
+marca cancelamento; se estiver em processamento, marca
+is_force_to_end. - Callback retorna pulsos para proxima execucao; zero
+encerra.
+
+Padrao nativo: - char_event_info em char.h guarda DynamicCharacterPtr. -
+auto_pickup_event em char.cpp resolve o personagem e retorna
+PASSES_PER_SEC(1). - StartAutoPickupEvent() aloca info, atribui this e
+cria evento. - StopAutoPickupEvent() chama event_cancel(). -
+CHARACTER::Initialize() inicializa ponteiros de evento. -
+CHARACTER::Destroy() cancela eventos antes da destruicao.
+
+DynamicCharacterPtr resolve PC por PID e NPC por VID via
+CHARACTER_MANAGER; nao mantem ponteiro cru permanente.
+
+Recomendacao: - Um evento por personagem enquanto Auto Hunt estiver
+ativo. - Callback resolve o dono por DynamicCharacterPtr. - Verifica
+GetDesc(), IsDead(), IsStun(), IsObserverMode(), IsWarping(), CanMove()
+e mapa. - Se houver morte, warp, troca de mapa, desconexao ou
+destruicao, parar. - Cancelar em CHARACTER::Destroy() e em Stop(). -
+Movimento manual do jogador deve cancelar ou suspender a automacao para
+evitar disputa de controle.
+
+CHARACTER_MANAGER::Update() percorre jogadores e chama
+UpdateCharacter(); UpdateCharacter() chama CFSM::Update(). Nao colocar
+busca de alvos completa dentro de UpdateCharacter(), pois executaria
+para todos os jogadores a cada ciclo. O evento individual reduz custo
+para quem nao usa o sistema.
+
+5.  BUSCA DE ALVOS Arquivos: sectree.h, trigger.cpp,
+    char_manager.h/.cpp.
+
+SECTREE::ForEachAround() em sectree.h, aproximadamente linha 84,
+percorre entidades dos setores vizinhos usando snapshot para evitar
+efeitos colaterais da iteracao.
+
+trigger.cpp: - FuncFindMobVictim, aproximadamente linha 56. -
+FindVictim(), aproximadamente linha 156.
+
+FindVictim() usa ForEachAround(), mas FuncFindMobVictim foi criado para
+AI de monstros. Usa condicoes como IsAttackMob(), IsAggressive(), regras
+de imperio e filtros de AI. Nao chamar diretamente para jogador.
+
+Criar functor proprio para Auto Hunt: - aceitar CHARACTER; - aceitar
+monstro ou Metin conforme configuracao; - rejeitar alvo morto; - exigir
+mesmo mapa; - exigir alvo dentro do raio em relacao a posicao inicial; -
+exigir alvo atacavel por battle_is_attackable(); - rejeitar NPC comum,
+warp, goto e entidades fora do escopo; - selecionar alvo valido mais
+proximo.
+
+Guardar VID do alvo, nao LPCHARACTER permanente. Resolver novamente por
+CHARACTER_MANAGER::Find() a cada ciclo e revalidar. Se morreu, sumiu,
+mudou de mapa ou saiu da area, limpar VID e buscar outro.
+
+6.  COMBATE Arquivos: char_battle.cpp, battle.cpp, battle.h, pvp.cpp,
+    input_main.cpp.
+
+char_battle.cpp: CHARACTER::Attack(), aproximadamente linha 200.
+Attack(): - Verifica CanMove(). - Verifica regras de castelo. - Chama
+battle_is_attackable(). - Para PC, chama IS_SPEED_HACK(). - Verifica
+GetSkipComboAttackByTime(). - Define sync owner e pode iniciar combate
+do alvo. - Para bType == 0 executa ataque normal. - Para bType diferente
+de zero executa ComputeSkill() com validacoes.
+
+char.cpp: GetMobBattleType(), aproximadamente linha 2209. Se m_pkMobData
+for NULL, retorna BATTLE_TYPE_MELEE. Jogadores nao possuem tabela de mob
+como monstros. Portanto, Attack(alvo,0) nao deve ser considerado
+suficiente para ataque de arco.
+
+battle.cpp: - battle_is_attackable(), linha aproximada 84. -
+battle_melee_attack(), linha aproximada 128. battle_is_attackable()
+verifica alvo morto, ATTR_BANPK no atacante/alvo, atacante
+morto/atordoado, castelo, arena e regras PvP. battle_melee_attack()
+revalida o ataque, calcula distancia, aplica limite de alcance e chama
+battle_hit().
+
+Para jogador, alcance corpo a corpo usa limite padrao 300; em algumas
+situacoes considera alcance do monstro alvo. O Auto Hunt deve deixar o
+combate nativo validar o alcance final.
+
+Velocidade: - GET_ATTACK_SPEED() e IS_SPEED_HACK() estao em
+battle.h/battle.cpp. - IS_SPEED_HACK() registra ataques e rejeita
+repeticao antes do intervalo permitido. - O controlador deve respeitar
+GET_ATTACK_SPEED(); nao atacar em todo tick.
+
+Ataque a distancia: char_battle.cpp: - Shoot(), aproximadamente linha
+3101. - FlyTarget(), aproximadamente linha 3124. input_main.cpp: -
+CInputMain::Attack(), aproximadamente linha 1829.
+
+O fluxo de disparo usa FlyTarget() para registrar o alvo e Shoot(bType)
+para executar o tiro. A correspondencia exata do bType para cada arma
+deve ser conferida no metodo de envio do cliente antes da implementacao.
+A logica de monstros usa Shoot(0) para BATTLE_TYPE_RANGE e Shoot(1) para
+BATTLE_TYPE_MAGIC, mas nao presumir que isso resolve todos os tipos de
+arma de jogador.
+
+7.  HABILIDADES char_skill.cpp:
+
+-   UseSkill(), aproximadamente linha 2354.
+-   CanUseSkill(), aproximadamente linha 3602.
+
+UseSkill() valida CanUseSkill(), desabilitacao global, observador,
+CanMove(), polimorfia, montaria, existencia da skill, nivel, custo
+HP/SP, cooldown, flags e ComputeSkill(). CanUseSkill() valida a skill na
+lista da classe/grupo, com excecoes para habilidades especiais e de
+montaria.
+
+Recomendacao: - Cliente envia VNUMs permitidos, com quantidade
+limitada. - Servidor valida CanUseSkill() e GetSkillLevel(). -
+UseSkill() continua responsavel por custo, cooldown e execucao. -
+Separar skills ofensivas e buffs. - Nao duplicar cooldown. - Excluir
+inicialmente combo e skills que dependam de sequencia/mocap ate teste
+especifico.
+
+8.  ITENS E POCOES char_item.cpp:
+
+-   UseItem(), aproximadamente linha 6294.
+-   AutoRecoveryItemProcess(), aproximadamente linha 9128.
+    input_main.cpp: CInputMain::ItemUse() chama ch->UseItem().
+
+UseItem() verifica CanHandleItem(), posicao valida, item existente,
+troca, permissao de uso, stun, sexo e outras restricoes. O Auto Hunt
+deve chamar UseItem(TItemPos(INVENTORY, slot)) para itens autorizados,
+sem decrementar contagem diretamente.
+
+Auto HP/SP ja existe no servidor: - affect.h define
+AFFECT_AUTO_HP_RECOVERY = 534 e AFFECT_AUTO_SP_RECOVERY = 535. -
+char_item.cpp trata itens especiais, cria o affect, associa o item,
+bloqueia o item, configura sockets e chama AutoRecoveryItemProcess(). -
+char_affect.cpp: UpdateAffect(), aproximadamente linha 90, chama
+AutoRecoveryItemProcess() para HP e SP. - AutoRecoveryItemProcess()
+verifica morte/stun, affect, item associado, carga restante, restricoes
+de arena/PvP e atualiza POINT_HP_RECOVERY/POINT_SP_RECOVERY. Remove o
+item ao esgotar a carga.
+
+Conclusao: nao criar segundo sistema de auto pocao HP/SP. A interface do
+cliente possui SAutoPotionInfo para exibir estado, mas o processamento e
+server-side.
+
+9.  ARQUITETURA RECOMENDADA Criar classe CAutoHunt associada ao
+    CHARACTER, preferencialmente em autohunt.h/autohunt.cpp. O Makefile
+    do game usa lista CPPFILE explicita; adicionar autohunt.cpp nessa
+    lista.
+
+Responsabilidades: - estado; - configuracoes; - posicao inicial/mapa; -
+raio da area; - VID do alvo; - evento periodico; - controle de ataque e
+skills; - waypoint/estado de navegacao.
+
+Estados sugeridos: STOPPED, SEARCHING, MOVING, ATTACKING, USING_SKILL,
+RETURNING e PAUSED. Sao estados novos propostos.
+
+Fluxo de cada tick: 1. Resolver jogador por DynamicCharacterPtr. 2.
+Encerrar se nao existir. 3. Validar PC, GetDesc, morte, stun,
+observador, warp, CanMove e mapa. 4. Resolver alvo pelo VID. 5. Se alvo
+invalido, buscar outro por ForEachAround(). 6. Sem alvo: aguardar
+proximo tick. 7. Fora do alcance: planejar rota e executar waypoint. 8.
+No alcance: atacar ou usar skill nativa. 9. Revalidar alvo e retornar
+intervalo.
+
+Intervalo inicial de 500 ms e apenas sugestao de engenharia; medir CPU e
+ajustar. Busca completa pode ser menos frequente que a validacao do alvo
+atual.
+
+Movimento: - validar CanMove(), velocidade e destino; - definir
+rotacao; - ResetStopTime(); - Goto(x,y); - SendMovePacket(FUNC_MOVE, …,
+GetCurrentMoveDuration()). A assinatura exata e o pacote devem ser
+conferidos ao escrever o codigo final.
+
+Combate: - corpo a corpo: Attack(alvo,0); - distancia:
+FlyTarget()+Shoot() com bType confirmado pelo cliente; - habilidades:
+UseSkill(vnum, alvo); - itens: UseItem(TItemPos(…)); - Auto HP/SP:
+sistema existente.
+
+10. PROTOCOLO Nao foi identificado protocolo Auto Hunt nativo nos
+    arquivos examinados. A interface precisa de mensagens para START,
+    STOP, configuracao e STATUS. Movimentacao usa o pacote nativo
+    HEADER_GC_MOVE/HEADER_GC_CHARACTER_MOVE. Para o Auto Hunt, criar
+    protocolo dedicado depois de conferir o enum completo:
+
+-   alterar packet.h no servidor e cliente;
+-   registrar tamanho em packet_info.cpp;
+-   implementar recepcao em input_main.cpp;
+-   implementar parser no cliente;
+-   garantir structs identicas. O cliente nunca deve enviar VID do alvo
+    nem coordenadas de destino para o controlador. Envia somente
+    preferencias; servidor escolhe e executa.
+
+11. ARQUIVOS PRINCIPAIS Servidor:
+
+-   char.h / char.cpp — membro e ciclo de vida do controlador.
+-   char_state.cpp — movimento ja existente; evitar alteracao
+    desnecessaria.
+-   char_battle.cpp / battle.cpp / battle.h / pvp.cpp — combate e
+    validacao.
+-   char_skill.cpp — habilidades.
+-   char_item.cpp / char_affect.cpp / affect.h — itens e auto
+    recuperacao.
+-   trigger.cpp / sectree.h / sectree_manager.cpp — busca e terreno.
+-   event.h / event.cpp — eventos.
+-   char_manager.h / char_manager.cpp — resolucao de VID/PID e ciclo
+    global.
+-   input_main.cpp — movimento manual, ataque, item, skill e protocolo.
+-   packet.h / packet_info.cpp — protocolo.
+-   Makefile — incluir novo .cpp.
+
+Novos arquivos propostos: - autohunt.h - autohunt.cpp
+
+Cliente: - Client/UserInterface/Packet.h - PythonNetworkStream.cpp -
+PythonNetworkStreamPhaseGame.cpp -
+PythonNetworkStreamPhaseGameActor.cpp - root/uiautohunt.py como
+referencia visual - root/game.py/interfacemodule.py conforme integracao
+efetiva.
+
+12. ETAPAS DE IMPLEMENTACAO
+
+13. Fundacao: CAutoHunt, estado, evento, start/stop, cancelamento em
+    Destroy; sem combate.
+
+14. Busca: functor proprio, ForEachAround, filtros e raio desde a
+    origem.
+
+15. Movimento em area aberta: Goto + SendMovePacket; teste no proprio
+    cliente e observadores.
+
+16. Navegacao: verificacao de segmento e A* limitado para obstaculos.
+
+17. Combate corpo a corpo: Attack() e GET_ATTACK_SPEED().
+
+18. Distancia: confirmar bType no cliente e usar FlyTarget/Shoot.
+
+19. Skills: lista validada, custo, cooldown e buffs.
+
+20. Itens: reutilizar auto recuperacao e UseItem().
+
+21. Protocolo/UI: start/stop/config/status.
+
+22. Testes de carga e seguranca.
+
+23. RISCOS
+
+-   Goto() nao e pathfinding.
+-   Goto() nao envia sozinho pacote ao cliente.
+-   Follow() rejeita PC.
+-   StateBattle() retorna para PC.
+-   GetMobBattleType() retorna melee para jogador sem m_pkMobData.
+-   Attack() chama IS_SPEED_HACK; cadencia errada pode gerar falso
+    positivo.
+-   battle_is_attackable() deve continuar sendo respeitada.
+-   UseSkill() ja controla custo/cooldown.
+-   Auto HP/SP ja existe; nao duplicar.
+-   UseItem() deve ser usado em vez de alterar item diretamente.
+-   Evento deve ser cancelado em Destroy().
+-   Guardar VID, nao ponteiro cru de alvo.
+-   Area de caça deve ser relativa a posicao inicial e ao mapa.
+-   Movimento manual deve cancelar/suspender Auto Hunt.
+-   Cliente nao e fonte de verdade.
+-   Nao reutilizar affect 830/831 do pacote V2 sem auditoria; Marty
+    possui 534/535 para auto recuperacao HP/SP.
+-   Protocolo deve ser igual nos dois lados.
+-   Nao afirmar compilacao ou funcionamento sem testar na VM.
+
+14. TESTES Movimento:
+
+-   area aberta;
+-   pacote recebido pelo jogador;
+-   observadores veem movimento;
+-   servidor atualiza coordenadas;
+-   obstaculo nao e atravessado;
+-   waypoint e concluido.
+
+Alvos: - um monstro, varios monstros, Metin; - alvo morto/despawn; -
+alvo fora do raio; - outro mapa; - alvo nao atacavel.
+
+Combate: - corpo a corpo por classe; - Ninja arco; - skills e
+cooldown; - alcance e cadencia; - alvo morrendo durante tick; - arena,
+castelo, BANPK e PvP.
+
+Ciclo de vida: - stop manual; - morte, stun, warp, troca de mapa; -
+desconexao/fechar cliente; - loja, troca, safebox; - destruicao sem
+callback pendente.
+
+Carga: - 1, 5, 10, 20 personagens; - medir CPU; - garantir busca somente
+no intervalo; - validar que alvos existentes nao disparam busca completa
+a cada tick.
+
+15. STATUS FINAL Investigacao: concluida nesta etapa. Arquivos da source
+    alterados: nenhum. Codigo novo: nenhum. Compilacao: nao realizada.
+    Testes na VM FreeBSD 14.4: nao realizados. Proximo passo
+    recomendado: Etapa 1 — fundacao CAutoHunt, evento e ciclo de vida;
+    depois um teste isolado de movimentacao em area aberta.
+
+16. LINKS DE REFERENCIA Repositorio:
+    https://github.com/KimiHua-dv/MartySama-5.8-Source
+
+Servidor: char.h:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/char.h
+char.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/char.cpp
+char_state.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/char_state.cpp
+char_battle.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/char_battle.cpp
+battle.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/battle.cpp
+char_skill.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/char_skill.cpp
+char_item.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/char_item.cpp
+char_affect.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/char_affect.cpp
+input_main.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/input_main.cpp
+entity.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/entity.cpp
+sectree.h:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/sectree.h
+sectree_manager.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/sectree_manager.cpp
+trigger.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/trigger.cpp
+char_manager.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/char_manager.cpp
+event.h:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/event.h
+event.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/event.cpp
+packet.h:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/packet.h
+packet_info.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/packet_info.cpp
+Makefile:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Server/game/src/Makefile
+
+Cliente: PythonNetworkStreamPhaseGameActor.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Client/UserInterface/PythonNetworkStreamPhaseGameActor.cpp
+PythonNetworkStreamPhaseGame.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Client/UserInterface/PythonNetworkStreamPhaseGame.cpp
+PythonNetworkStream.cpp:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Client/UserInterface/PythonNetworkStream.cpp
+Packet.h:
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Binary%20%26%20S-Source/Client/UserInterface/Packet.h
+
+FIM DO RELATORIO

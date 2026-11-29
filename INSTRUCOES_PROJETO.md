@@ -11,6 +11,17 @@ https://github.com/KimiHua-dv/MartySama-5.8-Source
 - Não reabra decisões marcadas como firmes sem um motivo técnico concreto.
 - No final da tarefa, gere o bloco de atualização da memória no formato abaixo.
 
+## Sistema em desenvolvimento
+- **Auto Hunt 100% server-side** (`CAutoHunt`): o servidor decide alvos, movimento, combate, skills e itens; o cliente é só interface. Investigação concluída em 29/11/2026; próximo passo: Etapa 1 (fundação, evento e ciclo de vida, sem combate). Detalhes em `AGENTS.md` (seção 7) e `MEMORIA_PROJETO.md`.
+- **Festival de Guildas: concluído até o momento.** Não retomar sem pedido explícito.
+
+## REGRA PRIORITÁRIA — entrega de código
+- Toda resposta de desenvolvimento entrega código concreto para inserir na VM e compilar: caminho do arquivo, função, ponto de inserção, código completo (sem pseudocódigo), includes/declarações, SQL separado se houver, protocolo nos dois lados se aplicável, comandos de compilação FreeBSD e testes.
+- Nunca encerrar só com pesquisa, análise ou plano. Pesquisar uma vez, decidir sozinho e implementar na mesma resposta.
+- Resultado só pode ser: (A) código entregue; ou (B) bloqueio técnico comprovado com evidência da source, entregando mesmo assim tudo o que é independente do bloqueio.
+- Informação não crítica faltando: implementar com a melhor suposição verificável e marcar como SUPOSIÇÃO no final.
+- Distinguir sempre verificado na source, código entregue, compilação e testes. Nunca afirmar que compila ou funciona sem executar.
+
 ## Regras de desenvolvimento
 - Consultar o GitHub antes de investigar ou modificar mecanismos existentes.
 - Analisar a implementação real, incluindo declarações, definições e chamadas relacionadas.
@@ -51,3 +62,23 @@ Depois, liste só as linhas das seções 1 a 4 do MEMORIA_PROJETO.md que mudaram
 Não repita o que já está no arquivo e não invente nada que não foi feito nesta conversa.
 ```
 
+# Prompt de início de sessão (cole no começo de um chat novo)
+
+```
+Nova sessão. Leia MEMORIA_PROJETO.md e AGENTS.md no repositório (ou use o conteúdo que colei abaixo).
+Resuma em até 5 linhas o estado atual do sistema em que vou trabalhar e comece pela tarefa: <descrever a tarefa e o critério de pronto>.
+Não peça confirmação para decisões de implementação; liste as suposições no final.
+```
+
+---
+
+# Como usar no dia a dia
+
+1. **Início:** abra um chat novo no Projeto e cole o prompt de início, com a tarefa e o critério de pronto.
+2. **Durante:** uma tarefa por chat. Quando terminar, faça commit.
+3. **Fim:** cole o prompt de fim de sessão. A IA devolve o bloco de memória.
+4. **Atualizar o arquivo**, de um destes jeitos:
+   - Cole o bloco no fim de `MEMORIA_PROJETO.md` e ajuste as seções 1 a 4; ou
+   - Rode `sh atualizar_memoria.sh --commit` na VM (ele registra a sessão com commits e arquivos pendentes do git); ou
+   - No Codex, peça: "Atualize o MEMORIA_PROJETO.md com o bloco acima e faça commit".
+5. Se o Projeto não consegue ler o GitHub direto, cole o conteúdo de `MEMORIA_PROJETO.md` no início do chat.
