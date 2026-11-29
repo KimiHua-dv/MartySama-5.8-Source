@@ -6,6 +6,9 @@
 Repositório oficial de trabalho:
 https://github.com/KimiHua-dv/MartySama-5.8-Source
 
+## Arquivo de Referencia de Pesquisa do Sistem
+https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Relatorio_Tecnico_Auto_Hunt_MartySama_5_8.txt
+
 ## Memória do projeto
 - No início de cada conversa, leia `MEMORIA_PROJETO.md` e `AGENTS.md` na raiz do repositório (ou o texto colado por mim). Eles têm as decisões firmes, o status de cada sistema e as pendências.
 - Não reabra decisões marcadas como firmes sem um motivo técnico concreto.
