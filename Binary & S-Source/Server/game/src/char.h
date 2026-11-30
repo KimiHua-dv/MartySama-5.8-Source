@@ -26,6 +26,8 @@
 class CPrivateShop;
 #endif
 
+class CAutoHunt;
+
 #define ENABLE_ANTI_CMD_FLOOD
 #define ENABLE_OPEN_SHOP_WITH_ARMOR
 #define ENABLE_SKILL_COOLDOWN_CHECK
@@ -619,12 +621,18 @@ class CHARACTER : public CEntity, public CFSM, public CHorseRider
 	public:
 		LPCHARACTER			FindCharacterInView(const char * name, bool bFindPCOnly);
 		void				UpdatePacket();
+		bool StartAutoHunt();
+		void StopAutoHunt();
+		//auto_hunt
+		CAutoHunt* GetAutoHunt() const;
 
 		//////////////////////////////////////////////////////////////////////////////////
 	protected:
 		CStateTemplate<CHARACTER>	m_stateMove;
 		CStateTemplate<CHARACTER>	m_stateBattle;
 		CStateTemplate<CHARACTER>	m_stateIdle;
+		//auto_hunt
+		CAutoHunt* m_pkAutoHunt;
 
 	public:
 		virtual void		StateMove();

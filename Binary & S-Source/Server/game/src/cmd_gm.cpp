@@ -4782,3 +4782,33 @@ ACMD(do_festival)
             "Uso: /festival open [minutos] | close");
     }
 }
+
+//auto_hunt
+ACMD(do_auto_hunt)
+{
+	char arg1[128];
+	one_argument(argument, arg1, sizeof(arg1));
+
+	if (!strcmp(arg1, "start"))
+	{
+		if (!ch->StartAutoHunt())
+		{
+			ch->ChatPacket(CHAT_TYPE_INFO,
+				"Auto Hunt nao pode ser iniciado neste estado.");
+			return;
+		}
+
+		ch->ChatPacket(CHAT_TYPE_INFO,
+			"Auto Hunt iniciado. Etapa 1: ciclo server-side ativo.");
+	}
+	else if (!strcmp(arg1, "stop"))
+	{
+		ch->StopAutoHunt();
+		ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt parado.");
+	}
+	else
+	{
+		ch->ChatPacket(CHAT_TYPE_INFO,
+			"Uso: /auto_hunt start | stop");
+	}
+}

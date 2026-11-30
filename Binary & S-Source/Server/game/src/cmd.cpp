@@ -17,6 +17,9 @@ ACMD(do_slow);
 ACMD(do_stun);
 // END_OF_ADD_COMMAND_SLOW_STUN
 
+//auto_hunt
+ACMD(do_auto_hunt);
+
 ACMD(do_warp);
 ACMD(do_goto);
 ACMD(do_item);
@@ -597,6 +600,9 @@ struct command_info cmd_info[] =
 	{ "autopickup_off", do_autopickup_off, 0, POS_DEAD, GM_PLAYER },
 	{ "exp_lock", do_exp_lock, 0, POS_DEAD, GM_PLAYER },
 	{ "festival", do_festival, 0, POS_DEAD, GM_IMPLEMENTOR },
+	
+	//auto_hunt
+	{ "auto_hunt", do_auto_hunt, 0, POS_DEAD, GM_IMPLEMENTOR },
 	
 	{ "\n",		NULL,			0,			POS_DEAD,	GM_IMPLEMENTOR	}
 };

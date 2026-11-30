@@ -61,3 +61,11 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 - Decisões: ver seção 1. Festival de Guildas marcado como "concluído até o momento".
 - Compilou/testou na VM: não (nenhum código foi escrito).
 - Próximo passo: Etapa 1 (fundação `CAutoHunt`, evento e ciclo de vida).
+
+### 2026-11-29 — Auto Hunt (Etapa 1, proposta)
+- Feito: proposta de fundação CAutoHunt com evento periódico, estados iniciais e comando GM de start/stop; arquivos ainda não alterados no repositório.
+- Confirmado na source: padrão de eventos por personagem com DynamicCharacterPtr, pontos de integração de CHARACTER e lista CPPFILE do Makefile.
+- Proposta (não verificada/compilada): código da Etapa 1 entregue nesta conversa.
+- Decisões: sem busca, movimento ou combate nesta etapa.
+- Compilou/testou na VM: não.
+- Próximo passo: aplicar à source, compilar na VM e validar start/stop e ciclo de vida.

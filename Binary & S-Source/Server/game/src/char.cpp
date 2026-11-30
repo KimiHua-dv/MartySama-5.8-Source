@@ -53,6 +53,8 @@
 #include "skill_power.h"
 #include "buff_on_attributes.h"
 
+#include "autohunt.h"
+
 #ifdef __PET_SYSTEM__
 #include "PetSystem.h"
 #endif
@@ -222,6 +224,9 @@ void CHARACTER::Initialize()
 	m_pkMiningEvent = NULL;
 	// END_OF_MINING
 
+	//auto_hunt
+	m_pkAutoHunt = NULL;
+	
 	m_pkPoisonEvent = NULL;
 #ifdef ENABLE_WOLFMAN_CHARACTER
 	m_pkBleedingEvent = NULL;
@@ -521,7 +526,13 @@ void CHARACTER::Create(const char * c_pszName, DWORD vid, bool isPC)
 void CHARACTER::Destroy()
 {
 	CloseMyShop();
-
+	//auto_hunt
+	if (m_pkAutoHunt)
+	{
+		m_pkAutoHunt->Stop();
+		delete m_pkAutoHunt;
+		m_pkAutoHunt = NULL;
+	}
 	if (m_pkRegen)
 	{
 		if (m_pkDungeon) {
@@ -9039,4 +9050,24 @@ bool CHARACTER::SetPremiumPrivateShopBonus(time_t tDuration)
 	return true;
 }
 #endif
+
+//auto_hunt
+bool CHARACTER::StartAutoHunt()
+{
+	if (!m_pkAutoHunt)
+		m_pkAutoHunt = new CAutoHunt(this);
+
+	return m_pkAutoHunt->Start();
+}
+
+void CHARACTER::StopAutoHunt()
+{
+	if (m_pkAutoHunt)
+		m_pkAutoHunt->Stop();
+}
+
+CAutoHunt* CHARACTER::GetAutoHunt() const
+{
+	return m_pkAutoHunt;
+}
 
