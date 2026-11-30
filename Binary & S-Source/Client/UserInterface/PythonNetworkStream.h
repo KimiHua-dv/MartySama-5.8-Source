@@ -346,6 +346,10 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool SendFestivalRenewMissions();
 		bool SendFestivalGuildRanking();
 		bool SendFestivalParticipations();
+		bool SendFestivalGuildParticipations();
+
+		//auto_hunt
+		bool RecvAutoHuntAttackPacket();
 
 		//item_shop
 		bool SendItemShopOpen();

@@ -5150,4 +5150,174 @@ namespace Festival
 			playerID
 		);
 	}
+	
+	void SendGuildParticipations(LPCHARACTER ch)
+	{
+		if (!ch || !ch->GetDesc())
+			return;
+
+		CGuild* guild = ch->GetGuild();
+
+		if (!guild)
+		{
+			ch->ChatPacket(
+				CHAT_TYPE_INFO,
+				"Voce precisa pertencer a uma guilda."
+			);
+			return;
+		}
+
+		const DWORD guildID = guild->GetID();
+		const DWORD playerID = ch->GetPlayerID();
+
+		if (guildID == 0 || playerID == 0)
+			return;
+
+		// A autorização é feita no servidor.
+		if (playerID != guild->GetMasterPID())
+		{
+			ch->ChatPacket(
+				CHAT_TYPE_INFO,
+				"Somente o lider da guilda pode consultar as participacoes."
+			);
+			return;
+		}
+
+		// 450 registros: o pacote permanece abaixo de 65535 bytes.
+		const DWORD MAX_ENTRIES = 450;
+
+		auto participationMsg = DBManager::instance().DirectQuery(
+			"SELECT "
+				"player.name, "
+				"template.title, "
+				"CASE "
+					"WHEN mission.status = 'COMPLETED' "
+						"AND mission.points_awarded = 1 "
+					"THEN mission.points "
+					"ELSE 0 "
+				"END AS earned_points, "
+				"mission.status "
+			"FROM srv1_player.festival_guild_mission AS mission "
+			"INNER JOIN srv1_player.player AS player "
+				"ON player.id = mission.player_id "
+			"INNER JOIN srv1_player.festival_mission_template AS template "
+				"ON template.id = mission.template_id "
+			"WHERE mission.event_id = %u "
+			"AND mission.guild_id = %u "
+			"AND mission.player_id IS NOT NULL "
+			"AND mission.status IN ('COMPLETED', 'FAILED') "
+			"ORDER BY "
+				"player.name ASC, "
+				"COALESCE("
+					"mission.completed_at, "
+					"mission.expires_at, "
+					"mission.accepted_at, "
+					"mission.created_at"
+				") DESC, "
+				"mission.id DESC "
+			"LIMIT %u",
+			FESTIVAL_EVENT_ID,
+			guildID,
+			MAX_ENTRIES
+		);
+
+		SQLResult* result = GetSelectResult(
+			participationMsg,
+			"consultar participacoes da guilda"
+		);
+
+		if (!result)
+			return;
+
+		std::vector<TPacketGCFestivalGuildParticipationEntry> entries;
+
+		MYSQL_ROW row;
+
+		while ((row = mysql_fetch_row(result->pSQLResult)))
+		{
+			if (!row[0] || !row[1] || !row[2] || !row[3])
+				continue;
+
+			TPacketGCFestivalGuildParticipationEntry entry = {};
+
+			strncpy(
+				entry.player_name,
+				row[0],
+				sizeof(entry.player_name) - 1
+			);
+
+			strncpy(
+				entry.mission_title,
+				row[1],
+				sizeof(entry.mission_title) - 1
+			);
+
+			str_to_number(entry.points, row[2]);
+
+			if (!strcmp(row[3], "COMPLETED"))
+				entry.status = FEST_MISSION_COMPLETED;
+			else if (!strcmp(row[3], "FAILED"))
+				entry.status = FEST_MISSION_FAILED;
+			else
+				continue;
+
+			entries.push_back(entry);
+		}
+
+		TPacketGCFestivalGuildParticipationList payload = {};
+		payload.count = static_cast<WORD>(entries.size());
+
+		const size_t totalSize =
+			sizeof(TPacketGCFestival)
+			+ sizeof(TPacketGCFestivalGuildParticipationList)
+			+ entries.size() * sizeof(TPacketGCFestivalGuildParticipationEntry);
+
+		if (totalSize > 0xFFFF)
+			return;
+
+		TPacketGCFestival header = {};
+		header.header = HEADER_GC_FESTIVAL;
+		header.size = static_cast<WORD>(totalSize);
+		header.subheader = FEST_GC_GUILD_PARTICIPATIONS;
+
+		std::vector<char> buffer(totalSize);
+
+		size_t offset = 0;
+
+		memcpy(
+			buffer.data() + offset,
+			&header,
+			sizeof(header)
+		);
+		offset += sizeof(header);
+
+		memcpy(
+			buffer.data() + offset,
+			&payload,
+			sizeof(payload)
+		);
+		offset += sizeof(payload);
+
+		for (size_t i = 0; i < entries.size(); ++i)
+		{
+			memcpy(
+				buffer.data() + offset,
+				&entries[i],
+				sizeof(TPacketGCFestivalGuildParticipationEntry)
+			);
+
+			offset += sizeof(TPacketGCFestivalGuildParticipationEntry);
+		}
+
+		ch->GetDesc()->Packet(buffer.data(), buffer.size());
+
+		sys_log(
+			0,
+			"Festival: participacoes da guilda %u enviadas ao lider %u, registros %u",
+			guildID,
+			playerID,
+			static_cast<unsigned int>(entries.size())
+		);
+}
+
 }

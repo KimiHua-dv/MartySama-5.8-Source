@@ -6,6 +6,7 @@
 #include "PythonApplication.h"
 #include "AbstractPlayer.h"
 #include "../gamelib/ActorInstance.h"
+#include "autohunt.h"
 
 void CPythonNetworkStream::__GlobalPositionToLocalPosition(LONG& rGlobalX, LONG& rGlobalY)
 {
@@ -415,3 +416,18 @@ bool CPythonNetworkStream::RecvSyncPositionPacket()
 	return true;
 }
 
+bool CPythonNetworkStream::RecvAutoHuntAttackPacket()
+{
+	TPacketGCAutoHuntAttack packet;
+
+	if (!Recv(sizeof(packet), &packet))
+		return false;
+
+	CInstanceBase* attacker =
+		CPythonCharacterManager::Instance().GetInstancePtr(packet.dwVID);
+
+	if (attacker)
+		attacker->RunNormalAttack(packet.bRot * 5.0f);
+
+	return true;
+}

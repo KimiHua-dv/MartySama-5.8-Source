@@ -30,6 +30,7 @@
 #include "ProcessCRC.h"
 #include <cryptopp/algebra.h>
 #include "Festiv.h"
+#include "autohunt.h"
 
 BOOL gs_bEmpireLanuageEnable = TRUE;
 
@@ -676,9 +677,6 @@ void CPythonNetworkStream::GamePhase()
 				ret = RecvItemShopPacket();
 				break;
 
-			case HEADER_GC_FESTIVAL:
-				ret = RecvFestivalPacket();
-				break;
 
 			case HEADER_GC_ITEMSHOP_ADMIN:
 				ret = RecvItemShopAdminPacket();
@@ -686,6 +684,16 @@ void CPythonNetworkStream::GamePhase()
 
 			case HEADER_GC_ITEMSHOP_ADMIN_PERMISSION:
 				ret = RecvItemShopAdminPermissionPacket();
+				break;
+
+			//festival
+			case HEADER_GC_FESTIVAL:
+				ret = RecvFestivalPacket();
+				break;
+
+			//auto_hunt
+			case HEADER_GC_AUTO_HUNT_ATTACK:
+				ret = RecvAutoHuntAttackPacket();
 				break;
 
 			default:
@@ -5374,6 +5382,97 @@ bool CPythonNetworkStream::RecvFestivalPacket()
 				"(i)",
 				static_cast<int>(list.count)
 			)
+		);
+	}
+	break;
+	
+	case FEST_GC_GUILD_PARTICIPATIONS:
+	{
+		if (vecBuffer.size() <
+			sizeof(TPacketGCFestivalGuildParticipationList))
+		{
+			TraceError(
+				"FESTIVAL: cabecalho de participacoes incompleto"
+			);
+			return false;
+		}
+
+		TPacketGCFestivalGuildParticipationList list = {};
+
+		memcpy(
+			&list,
+			vecBuffer.data(),
+			sizeof(list)
+		);
+
+		if (list.count > 450)
+		{
+			TraceError(
+				"FESTIVAL: quantidade invalida de participacoes"
+			);
+			return false;
+		}
+
+		const size_t expectedSize =
+			sizeof(TPacketGCFestivalGuildParticipationList)
+			+ list.count *
+			sizeof(TPacketGCFestivalGuildParticipationEntry);
+
+		if (vecBuffer.size() != expectedSize)
+		{
+			TraceError(
+				"FESTIVAL: tamanho invalido na lista de participacoes"
+			);
+			return false;
+		}
+
+		PyCallClassMemberFunc(
+			m_apoPhaseWnd[PHASE_WINDOW_GAME],
+			"ClearFestivalGuildParticipations",
+			Py_BuildValue("()")
+		);
+
+		size_t offset =
+			sizeof(TPacketGCFestivalGuildParticipationList);
+
+		for (WORD i = 0; i < list.count; ++i)
+		{
+			TPacketGCFestivalGuildParticipationEntry entry = {};
+
+			memcpy(
+				&entry,
+				vecBuffer.data() + offset,
+				sizeof(entry)
+			);
+
+			if (entry.status != FEST_MISSION_COMPLETED &&
+				entry.status != FEST_MISSION_FAILED)
+			{
+				TraceError(
+					"FESTIVAL: status invalido em participacao"
+				);
+				return false;
+			}
+
+			PyCallClassMemberFunc(
+				m_apoPhaseWnd[PHASE_WINDOW_GAME],
+				"AppendFestivalGuildParticipationEntry",
+				Py_BuildValue(
+					"(ssii)",
+					entry.player_name,
+					entry.mission_title,
+					static_cast<int>(entry.points),
+					static_cast<int>(entry.status)
+				)
+			);
+
+			offset += sizeof(entry);
+		}
+
+		PyCallClassMemberFunc(
+			m_apoPhaseWnd[PHASE_WINDOW_GAME],
+			"FinishFestivalGuildParticipations",
+			Py_BuildValue("(i)", static_cast<int>(list.count))
 		);
 	}
 	break;

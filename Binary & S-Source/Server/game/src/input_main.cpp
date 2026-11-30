@@ -973,7 +973,13 @@ int CInputMain::FestivGuild(LPCHARACTER ch, const char* data)
 			Festival::SendPlayerParticipations(ch);
 		}
 		break;
-
+		
+		case FEST_CG_REQUEST_GUILD_PARTICIPATIONS:
+		{
+			Festival::SendGuildParticipations(ch);
+		}
+		break;
+		
 		default:
 			sys_err("FestivGuild: subheader desconhecido %u",
 				p->subheader);

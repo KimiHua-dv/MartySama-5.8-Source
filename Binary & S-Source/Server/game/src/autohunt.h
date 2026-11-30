@@ -1,9 +1,13 @@
 #ifndef __INC_METIN_II_AUTOHUNT_H__
 #define __INC_METIN_II_AUTOHUNT_H__
 
+#include "char.h"
 #include "event.h"
 
-class CHARACTER;
+enum headerAutoHunt
+{
+	HEADER_GC_AUTO_HUNT_ATTACK = 154
+};
 
 enum EAutoHuntState
 {
@@ -15,6 +19,15 @@ enum EAutoHuntState
 	AUTO_HUNT_RETURNING,
 	AUTO_HUNT_PAUSED
 };
+
+
+typedef struct packet_auto_hunt_attack
+{
+	BYTE	bHeader;
+	BYTE	bRot;
+	WORD	wReserved;
+	DWORD	dwVID;
+} TPacketGCAutoHuntAttack;
 
 class CAutoHunt
 {
@@ -30,9 +43,10 @@ class CAutoHunt
 		int OnPulse();
 
 	private:
-		CHARACTER* m_owner;
+		DynamicCharacterPtr m_owner;
 		LPEVENT m_event;
 		EAutoHuntState m_state;
+		DWORD m_targetVID;
 };
 
 #endif

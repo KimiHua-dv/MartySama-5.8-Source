@@ -16,6 +16,7 @@
 #include "Festiv.h"
 #include "PythonExceptionSender.h"
 #include "../EterLib/NetDatagramSender.h"
+#include "autohunt.h"
 // MARK_BUG_FIX
 static DWORD gs_nextDownloadMarkTime = 0;
 // END_OF_MARK_BUG_FIX
@@ -206,6 +207,8 @@ class CMainPacketHeaderMap : public CNetworkPacketHeaderMap
 			Set(HEADER_GC_ITEMSHOP_ADMIN_PERMISSION,CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCItemShopAdminPermission),STATIC_SIZE_PACKET));
 
 			Set(HEADER_GC_FESTIVAL,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCFestival),DYNAMIC_SIZE_PACKET));
+
+			Set(HEADER_GC_AUTO_HUNT_ATTACK,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCAutoHuntAttack),STATIC_SIZE_PACKET));
 
 #ifdef ENABLE_SWITCHBOT_WORLDARD
 			Set(HEADER_GC_SWITCHBOT, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCSwitchBotReceive), STATIC_SIZE_PACKET));
@@ -956,6 +959,18 @@ bool CPythonNetworkStream::SendFestivalOpen()
 	return true;
 
 }
+
+bool CPythonNetworkStream::SendFestivalGuildParticipations()
+{
+	TPacketCGFestivGuild packet = {};
+
+	packet.header = HEADER_CG_FESTIVAL;
+	packet.subheader = FEST_CG_REQUEST_GUILD_PARTICIPATIONS;
+	packet.template_id = 0;
+
+	return Send(sizeof(packet), &packet);
+}
+
 
 bool CPythonNetworkStream::SendFestivalParticipations()
 {
