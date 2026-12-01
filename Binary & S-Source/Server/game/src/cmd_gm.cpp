@@ -36,6 +36,7 @@
 #include "DragonSoul.h"
 #include "../../common/CommonDefines.h"
 #include "festiv.h"
+#include "autohunt.h"
 #include <cstdlib>
 
 extern bool DropEvent_RefineBox_SetValue(const std::string& name, int value);
@@ -4786,29 +4787,58 @@ ACMD(do_festival)
 //auto_hunt
 ACMD(do_auto_hunt)
 {
-	char arg1[128];
-	one_argument(argument, arg1, sizeof(arg1));
+	char arg1[128], arg2[128];
+	const char* rest = one_argument(argument, arg1, sizeof(arg1));
+	one_argument(rest, arg2, sizeof(arg2));
 
 	if (!strcmp(arg1, "start"))
 	{
 		if (!ch->StartAutoHunt())
 		{
-			ch->ChatPacket(CHAT_TYPE_INFO,
-				"Auto Hunt nao pode ser iniciado neste estado.");
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt nao pode ser iniciado neste estado.");
 			return;
 		}
-
-		ch->ChatPacket(CHAT_TYPE_INFO,
-			"Auto Hunt iniciado. Etapa 1: ciclo server-side ativo.");
+		ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt iniciado. Ciclo server-side ativo.");
+		ch->ChatPacket(CHAT_TYPE_COMMAND, "AutoHuntStatus 1");
 	}
 	else if (!strcmp(arg1, "stop"))
 	{
 		ch->StopAutoHunt();
 		ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt parado.");
+		ch->ChatPacket(CHAT_TYPE_COMMAND, "AutoHuntStatus 0");
+	}
+	else if (!strcmp(arg1, "clear"))
+	{
+		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		if (!autoHunt)
+		{
+			ch->ChatPacket(CHAT_TYPE_INFO, "Inicie o Auto Hunt antes de configurar.");
+			return;
+		}
+		autoHunt->ClearConfiguration();
+	}
+	else if (!strcmp(arg1, "skill"))
+	{
+		DWORD skillVnum = 0;
+		str_to_number(skillVnum, arg2);
+		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		if (!autoHunt || !autoHunt->SetSkill(skillVnum))
+			ch->ChatPacket(CHAT_TYPE_INFO, "Skill invalida ou limite de seis skills atingido.");
+		else
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: skill ofensiva %u configurada.", skillVnum);
+	}
+	else if (!strcmp(arg1, "item"))
+	{
+		DWORD itemCell = 0;
+		str_to_number(itemCell, arg2);
+		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		if (!autoHunt || itemCell > 65535 || !autoHunt->SetItemSlot(static_cast<WORD>(itemCell)))
+			ch->ChatPacket(CHAT_TYPE_INFO, "Slot invalido. Configure uma pocao comum de HP/SP na mochila.");
+		else
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: pocao de HP do slot %u configurada.", itemCell);
 	}
 	else
 	{
-		ch->ChatPacket(CHAT_TYPE_INFO,
-			"Uso: /auto_hunt start | stop");
+		ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt start | stop | clear | skill <vnum> | item <slot>");
 	}
 }

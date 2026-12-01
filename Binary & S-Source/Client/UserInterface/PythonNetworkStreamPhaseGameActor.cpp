@@ -429,5 +429,21 @@ bool CPythonNetworkStream::RecvAutoHuntAttackPacket()
 	if (attacker)
 		CPythonPlayer::Instance().SetAutoHuntTargetVID(packet.dwTargetVID);
 
+	switch (packet.wAction)
+	{
+		case AUTO_HUNT_ACTION_USE_SKILL:
+			if (packet.dwSkillVnum != 0)
+				SendUseSkillPacket(packet.dwSkillVnum, packet.dwTargetVID);
+			break;
+
+		case AUTO_HUNT_ACTION_USE_ITEM:
+			SendItemUsePacket(TItemPos(INVENTORY, packet.wItemCell));
+			break;
+
+		case AUTO_HUNT_ACTION_TARGET:
+		default:
+			break;
+	}
+
 	return true;
 }

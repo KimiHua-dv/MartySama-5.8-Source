@@ -71,6 +71,7 @@ if app.ENABLE_SWITCHBOT_WORLDARD:
 	import uiswtichbot
 	
 import uifestival
+import uiAutoHunt
 IsQBHide = 0
 class Interface(object):
 	CHARACTER_STATUS_TAB = 1
@@ -98,6 +99,7 @@ class Interface(object):
 		self.wndDragonSoul = None
 		self.wndDragonSoulRefine = None
 		self.wndFestival = None
+		self.wndAutoHunt = None
 		self.wndChat = None
 		self.wndMessenger = None
 		self.wndMiniMap = None
@@ -129,6 +131,19 @@ class Interface(object):
 
 	################################
 	## Make Windows & Dialogs
+	def ToggleAutoHunt(self):
+		if self.wndAutoHunt is None:
+			self.wndAutoHunt = uiAutoHunt.Window()
+		if self.wndAutoHunt.IsShow():
+			self.wndAutoHunt.Close()
+		else:
+			self.wndAutoHunt.Open()
+
+	def SetAutoHuntStatus(self, status):
+		if self.wndAutoHunt is None:
+			self.wndAutoHunt = uiAutoHunt.Window()
+		self.wndAutoHunt.SetStatus(status)
+
 	def __MakeUICurtain(self):
 		wndUICurtain = ui.Bar("TOP_MOST")
 		wndUICurtain.SetSize(wndMgr.GetScreenWidth(), wndMgr.GetScreenHeight())
@@ -514,6 +529,9 @@ class Interface(object):
 		
 		if self.wndFestival:
 			self.wndFestival.Destroy()
+		if self.wndAutoHunt:
+			self.wndAutoHunt.Hide()
+			self.wndAutoHunt.Destroy()
 			
 		if self.dlgExchange:
 			self.dlgExchange.Destroy()
@@ -665,6 +683,8 @@ class Interface(object):
 			del self.wndDragonSoulRefine
 		if self.wndFestival:
 			del self.wndFestival
+		if self.wndAutoHunt:
+			del self.wndAutoHunt
 		del self.dlgExchange
 		del self.dlgPointReset
 		del self.dlgShop

@@ -3,7 +3,7 @@
 Memória viva do projeto. A IA deve **ler este arquivo no início de cada sessão** e **atualizá-lo ao final**.
 Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no repositório.
 
-Última atualização: 2026-11-29
+Última atualização: 2026-11-30
 
 ---
 
@@ -21,10 +21,12 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 
 ## 2. Status por sistema
 
-### Auto Hunt 100% server-side — EM DESENVOLVIMENTO (prioridade máxima)
-- Investigação concluída em 29/11/2026 (relatório técnico). Nenhum arquivo da source alterado, nenhum código escrito, nada compilado nem testado na VM.
-- Próximo passo: **Etapa 1** — fundação `CAutoHunt`, evento e ciclo de vida (sem combate); depois teste isolado de movimentação em área aberta.
-- Etapas seguintes: busca, movimento, navegação (A* limitado), corpo a corpo, distância, skills, itens, protocolo/UI, testes de carga. Detalhes em `AGENTS.md` seção 7.
+### Auto Hunt 100% server-side — EM DESENVOLVIMENTO
+- Etapa de combate concluída conforme teste do usuário: alvo mais próximo, perseguição e ataques nativos com colisão/combo.
+- Implementado localmente: ações por pacote nativo, seleção de até seis skills ofensivas aprendidas e slot de poção comum HP/SP. A interface V2 adaptada usa preferências; busca e alvo seguem no servidor.
+- Scripts reais do cliente estão em `root/` (nomes `interfacemodule.py` e `game.py`); janela, atalho F6 e callback de status foram integrados nesses arquivos. A interface é criada em Python, sem layout em `uiscript/`.
+- Poções automáticas HP/SP continuam nos affects nativos 534/535 e em `AutoRecoveryItemProcess()`; não duplicar.
+- Compilação e teste da integração ainda pendentes. F5 permanece reservado ao Festival; Auto Hunt abre/fecha por F6. O log `Unknown window flag animate` não corresponde a uma flag encontrada nos arquivos `root/` ou `uiscript/` atuais; verificar se o cliente está usando estes arquivos ao empacotar.
 
 ### Festival de Guildas — CONCLUÍDO ATÉ O MOMENTO
 - Pronto: distribuição de missões, hooks (Metin, monstro, PvP, coleta), progresso individual, expiração, pontuação coletiva, comando GM, `ProcessCycle()`, histórico, `FinalizeFestivalEvent()`, interface com mensagem de evento encerrado, banco para sequências e resgates em lote, cálculo de recompensas pendentes e sorteio persistente.
@@ -38,9 +40,9 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 
 ## 3. Pendências globais (ordem de prioridade)
 
-1. Auto Hunt, Etapa 1: fundação `CAutoHunt`, evento e ciclo de vida.
-2. Auto Hunt: teste isolado de movimentação em área aberta (o pacote iniciado pelo servidor anima o próprio personagem?).
-3. (adicionar)
+1. Aplicar a integração nos scripts root empacotados, compilar cliente/servidor e testar a janela, seis skills e poção HP/SP.
+2. Implementar buffs e mais opções de itens com validação server-side.
+3. Não importar busca, alvo, movimento, alcance ou timers do controlador V2.
 
 ## 4. Problemas conhecidos / armadilhas
 
@@ -69,3 +71,27 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 - Decisões: sem busca, movimento ou combate nesta etapa.
 - Compilou/testou na VM: não.
 - Próximo passo: aplicar à source, compilar na VM e validar start/stop e ciclo de vida.
+
+### 2026-11-30 — Auto Hunt (combate concluído; skills e poção)
+- Concluído conforme retorno do usuário: o personagem persegue o mob, troca para o mais próximo e realiza ataques nativos com colisão/combo.
+- Alterado nesta cópia: pacote GC Auto Hunt com ações de skill/item, cliente roteia as ações pelos pacotes CG nativos, servidor permite configurar uma skill ofensiva aprendida e uma poção HP comum via comando temporário.
+- Poções auto HP/SP não entram na automação periódica: permanecem no `AutoRecoveryItemProcess()` nativo.
+- Compilação/teste desta cópia: não realizados. O usuário confirmou a etapa de combate em teste anterior.
+- Próximo passo: compilar/testar na VM; depois ligar as preferências à interface e implementar seleção de buffs/mais itens.
+
+### 2026-11-30 — Auto Hunt (interface V2 adaptada)
+- Feito: janela com seis slots de skill, seleção arrastando skill/poção HP/SP, comandos de configuração, estados start/stop e integração documentada para scripts root.
+- Adaptado: removidos VNUMs fixos dos itens, busca/alcance client-side, opções de farm e auto-login do pacote V2; servidor permanece responsável pelo alvo.
+- Compilação/teste: não realizados. Os scripts `interfaceModule.py` e `game.py` do cliente não estão neste checkout; trechos de integração foram entregues em `Client/Root/AUTOHUNT_ROOT_INTEGRATION.txt`.
+- Próximo passo: empacotar os arquivos atualizados do root, compilar/testar no cliente e validar slots/configuração.
+
+### 2026-11-30 — Auto Hunt (integração do root)
+- Integrado `root/uiAutoHunt.py` e assets em `root/auto_hunt/`; a janela não usa flag `animate` (não existe ocorrência dessa flag no `root/` nem em `uiscript/` deste checkout).
+- `root/interfacemodule.py`: criação lazy, abertura/fechamento, callback AutoHuntStatus e limpeza no encerramento.
+- `root/game.py`: F6 abre/fecha a janela; F5 continua abrindo o Festival. Callback do comando AutoHuntStatus conectado.
+- O layout é construído pelo próprio módulo Python; `uiscript/` não requer alteração. A integração ainda precisa ser empacotada e testada no client; compilação não realizada.
+
+### 2026-11-30 — Auto Hunt (slots sem receber arraste)
+- Corrigido `root/uiAutoHunt.py`: o SlotWindow das skills agora tem dimensão explícita (6 slots x 35 por 32), necessária para receber eventos do mouse.
+- Poção usa o VNUM anexado ao cursor e mantém a célula de inventário para enviar a preferência. A interface informa seleção, tipo de arraste inválido ou necessidade de parar antes de editar.
+- Ainda não testado no cliente. Próximo teste: arrastar primeiro uma skill com Auto Hunt parado e depois uma poção de inventário; confirmar as mensagens e o ícone.

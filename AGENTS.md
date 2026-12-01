@@ -140,9 +140,12 @@ Relatório técnico de 29/11/2026. Repositório: https://github.com/KimiHua-dv/M
 
 O **servidor** decide alvos, movimentação, combate, habilidades e uso de itens. O **cliente** é só interface, configuração e exibição de estado. O cliente envia apenas preferências; **nunca** VID de alvo nem coordenadas de destino.
 
-### Status (investigação concluída)
+### Status (atualizado em 30/11/2026)
 
-Nenhum arquivo da source foi alterado, nenhum código novo foi escrito, nada foi compilado nem testado na VM. **Próximo passo: Etapa 1 — fundação `CAutoHunt`, evento e ciclo de vida (sem combate), depois um teste isolado de movimentação em área aberta.** A investigação já está feita: não repetir, implementar.
+- Conforme teste relatado pelo usuário, estão concluídos: seleção do mob mais próximo, perseguição e ataques nativos com colisão/combo.
+- Implementação local atual: pacote de ação Auto Hunt, até seis skills ofensivas configuráveis, slot de poção comum HP/SP e janela V2 adaptada em `root/uiAutoHunt.py`.
+- Scripts reais do cliente estão em `root/`: `interfacemodule.py` contém criação/estado/limpeza da janela; `game.py` liga F6 e o callback AutoHuntStatus. F5 segue reservado ao Festival. Compilação e teste ainda pendentes. O layout é programático e não usa `uiscript/`.
+- Próximo passo: empacotar os arquivos de `root/`, compilar cliente/servidor e testar a interface e as ações.
 
 ### Decisões firmes
 
@@ -152,6 +155,7 @@ Nenhum arquivo da source foi alterado, nenhum código novo foi escrito, nada foi
 - Usar mecanismos nativos: `Attack()`, `UseSkill()`, `UseItem(TItemPos(INVENTORY, slot))`, `Goto()` + `SendMovePacket()`. Não decrementar itens diretamente nem duplicar cooldown.
 - **Não criar segundo sistema de auto poção HP/SP**: já existe (`AFFECT_AUTO_HP_RECOVERY = 534`, `AFFECT_AUTO_SP_RECOVERY = 535` em `affect.h`; `AutoRecoveryItemProcess()` em `char_item.cpp`).
 - Pacote AutoHunt V2 (`otomatikavv2.zip`): aproveitar **somente** a interface visual (`root/uiautohunt.py`) e os recursos gráficos. **Não** aproveitar controlador, busca de alvos, movimentação, combate nem temporizadores client-side. **Não** importar affects 830/831.
+- Interface V2 adaptada: seis slots para skills ofensivas e slot de item arrastado do inventário; não importar VNUMs fixos, alcance/farm client-side ou auto-login.
 - Movimento manual do jogador cancela ou suspende o Auto Hunt.
 - Área de caça relativa à posição inicial e ao mapa.
 - Estados propostos (novos): `STOPPED`, `SEARCHING`, `MOVING`, `ATTACKING`, `USING_SKILL`, `RETURNING`, `PAUSED`.
@@ -182,18 +186,13 @@ Nenhum arquivo da source foi alterado, nenhum código novo foi escrito, nada foi
 
 1. Testar o segmento direto amostrando pontos intermediários com `IsMovablePosition()`. 2. Se livre, `Goto()`. 3. Se bloqueado, A* limitado numa grade consultada por `IsMovablePosition()`. 4. Impedir diagonal por cantos bloqueados. 5. Suavizar a rota e executar um waypoint por vez. 6. Sem rota, abandonar o alvo temporariamente. Tamanho de célula e limite de busca **não foram medidos**: medir nos mapas reais.
 
-### Etapas de implementação (uma por vez, cada uma compilável)
+### Etapas de implementação
 
-1. **Fundação:** `CAutoHunt`, estado, evento, start/stop, cancelamento em `Destroy()`; sem combate.
-2. **Busca:** functor próprio, `ForEachAround`, filtros e raio a partir da origem.
-3. **Movimento em área aberta:** `Goto` + `SendMovePacket`; testar no próprio cliente e nos observadores.
-4. **Navegação:** verificação de segmento e A* limitado.
-5. **Combate corpo a corpo:** `Attack()` e `GET_ATTACK_SPEED()`.
-6. **Distância:** confirmar `bType` no cliente; `FlyTarget`/`Shoot`.
-7. **Skills:** lista validada, custo, cooldown e buffs.
-8. **Itens:** reutilizar auto recuperação e `UseItem()`.
-9. **Protocolo/UI:** start/stop/config/status.
-10. **Testes de carga e segurança:** 1, 5, 10 e 20 personagens; medir CPU; garantir que alvos existentes não disparam busca completa a cada tick.
+1. **Concluídas conforme teste do usuário:** fundação, busca do mob mais próximo, perseguição e ataque nativo com combo/colisão.
+2. **Implementadas localmente, pendentes de build:** pacote de ações, seis skills ofensivas configuráveis e uma poção comum de HP.
+3. **Integrado localmente:** `root/uiAutoHunt.py`, `root/auto_hunt/`, `root/interfacemodule.py` e `root/game.py`; falta empacotar assets e testar.
+4. **Próximas:** compilar cliente/servidor; testar estados e ações; então adicionar buffs e outros itens com validação server-side.
+5. **Em espera:** habilidades à distância, navegação A* e teste de carga, cada qual após necessidade confirmada nos mapas/armas usados.
 
 ### Riscos (não esquecer)
 
@@ -201,11 +200,11 @@ Nenhum arquivo da source foi alterado, nenhum código novo foi escrito, nada foi
 
 ### Testes (por categoria)
 
-Movimento (área aberta, pacote recebido pelo jogador, observadores, coordenadas no servidor, obstáculo não atravessado, waypoint concluído); alvos (um, vários, Metin, morto/despawn, fora do raio, outro mapa, não atacável); combate (corpo a corpo por classe, Ninja arco, skills e cooldown, alvo morrendo durante o tick, arena/castelo/BANPK/PvP); ciclo de vida (stop manual, morte, stun, warp, troca de mapa, desconexão, loja/troca/safebox, destruição sem callback pendente).
+Interface (F6 abre/fecha, arrastar skill, arrastar poção comum, reset, iniciar/parar e estado enviado pelo servidor; F5 continua Festival); skills (seis slots, skill não aprendida, skill de outra classe, combo, cooldown e custo); poção (slot válido, item inválido, HP acima/abaixo de 50%, auto recuperação nativa sem duplicação); combate (alvo mais próximo, morte/despawn, alvo bloqueado, ataques e skills no alcance); ciclo de vida (stop, morte, stun, warp, troca de mapa e desconexão).
 
 ### Instrução de início
 
-Ao receber este arquivo, comece pela **Etapa 1** e entregue o código completo: `autohunt.h`, `autohunt.cpp`, alterações em `char.h`/`char.cpp` (membro, `Initialize()`, `Destroy()`), inclusão no `Makefile`, um meio de ligar/desligar para teste (verificar antes se já existe `do_auto_hunt`/comando equivalente e reutilizar), comandos de compilação FreeBSD e testes. Sem etapa prévia de análise.
+Ao continuar o Auto Hunt, não recomece pela fundação. Use o estado atual em `MEMORIA_PROJETO.md`; a janela já está integrada nos scripts do `root/`, F6 abre/fecha e F5 segue reservado ao Festival. Próximo passo: empacotar e testar no cliente. Não deduza que uma alteração não foi aplicada se o usuário já informou que a testou.
 
 ---
 

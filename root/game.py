@@ -329,6 +329,7 @@ class GameWindow(ui.ScriptWindow):
 		onPressKeyDict[app.DIK_F2]	= lambda : self.__PressQuickSlot(5)
 		onPressKeyDict[app.DIK_F3]	= lambda : self.__PressQuickSlot(6)
 		onPressKeyDict[app.DIK_F4]	= lambda : self.__PressQuickSlot(7)
+		onPressKeyDict[app.DIK_F6]	= lambda : self.interface.ToggleAutoHunt()
 
 		onPressKeyDict[app.DIK_LALT]		= lambda : self.ShowName()
 		onPressKeyDict[app.DIK_LCONTROL]	= lambda : self.ShowMouseImage()
@@ -2004,6 +2005,7 @@ class GameWindow(ui.ScriptWindow):
 			
 			"EXP_LOCK" : self.RecvExpLock,
 			"AUTO_PICK" : self.RecvAutoPick,
+			"AutoHuntStatus" : self.interface.SetAutoHuntStatus,
 		}
 
 		if app.ENABLE_PREMIUM_PRIVATE_SHOP:
@@ -2057,7 +2059,7 @@ class GameWindow(ui.ScriptWindow):
 			self.interface.BINARY_SWITCHBOT_INFO_EXTRA()
 
 		def BINARY_SWITCHBOT_SUCCEFULL(self,count):
-			self.PopupMessage("Os bônus foram encontrados após a troca de %d"%(int(count)))
+			self.PopupMessage("Os bï¿½nus foram encontrados apï¿½s a troca de %d"%(int(count)))
 			
 	def PartyHealReady(self):
 		self.interface.PartyHealReady()

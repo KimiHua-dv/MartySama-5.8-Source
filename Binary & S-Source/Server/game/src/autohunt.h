@@ -26,9 +26,18 @@ typedef struct packet_auto_hunt_attack
 {
 	BYTE	bHeader;
 	BYTE	bRot;
-	WORD	wReserved;
+	WORD	wAction;
 	DWORD	dwTargetVID;
+	DWORD	dwSkillVnum;
+	WORD	wItemCell;
 } TPacketGCAutoHuntAttack;
+
+enum EAutoHuntAction
+{
+	AUTO_HUNT_ACTION_TARGET = 0,
+	AUTO_HUNT_ACTION_USE_SKILL = 1,
+	AUTO_HUNT_ACTION_USE_ITEM = 2
+};
 
 class CAutoHunt
 {
@@ -41,6 +50,9 @@ class CAutoHunt
 		bool IsRunning() const;
 		EAutoHuntState GetState() const;
 		bool CanAttackTarget(LPCHARACTER victim);
+		void ClearConfiguration();
+		bool SetSkill(DWORD skillVnum);
+		bool SetItemSlot(WORD itemCell);
 
 		int OnPulse();
 
@@ -49,6 +61,11 @@ class CAutoHunt
 		LPEVENT m_event;
 		EAutoHuntState m_state;
 		DWORD m_targetVID;
+		DWORD m_skillVnums[6];
+		BYTE m_skillCount;
+		BYTE m_nextSkillIndex;
+		WORD m_itemCell;
+		DWORD m_dwNextActionTime;
 };
 
 #endif
