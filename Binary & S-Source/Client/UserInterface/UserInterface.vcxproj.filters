@@ -163,6 +163,7 @@
     <ClInclude Include="PythonItemModule.h" />
     <ClInclude Include="CPythonRenderTargetModule.h" />
     <ClInclude Include="Festiv.h" />
+    <ClInclude Include="autohunt.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Cursors\cursor.cur">

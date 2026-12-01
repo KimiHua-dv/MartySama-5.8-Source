@@ -45,6 +45,7 @@
 #include "input.h"
 #include "itemshop.h"
 #include "festiv.h"
+#include "autohunt.h"
 
 #ifdef __PREMIUM_PRIVATE_SHOP__
 #include "private_shop_manager.h"
@@ -1901,7 +1902,16 @@ void CInputMain::Attack(LPCHARACTER ch, const BYTE header, const char* data)
 					case CHAR_TYPE_GOTO:
 						return;
 				}
+				
+				CAutoHunt* autoHunt = ch->GetAutoHunt();
 
+				if (autoHunt &&
+					autoHunt->IsRunning() &&
+					!autoHunt->CanAttackTarget(victim))
+				{
+					return;
+				}
+				
 				if (packMelee->bType > 0)
 				{
 					if (false == ch->CheckSkillHitCount(packMelee->bType, victim->GetVID()))

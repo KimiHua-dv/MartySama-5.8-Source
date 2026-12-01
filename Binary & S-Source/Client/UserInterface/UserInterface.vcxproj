@@ -140,7 +140,7 @@
       </HeaderFileName>
     </Midl>
     <ClCompile>
-      <Optimization>MaxSpeed</Optimization>
+      <Optimization>Disabled</Optimization>
       <AdditionalIncludeDirectories>../../Extern/include</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32;_CRT_SECURE_NO_WARNINGS;_SILENCE_ALL_CXX17_DEPRECATION_WARNINGS;_SILENCE_ALL_CXX20_DEPRECATION_WARNINGS;NDEBUG;_WINDOWS;USE_LOD;DUNGEON_WORK;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
@@ -300,6 +300,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="AffectFlagContainer.h" />
+    <ClInclude Include="autohunt.h" />
     <ClInclude Include="CPythonRenderTargetModule.h" />
     <ClInclude Include="Discord.h" />
     <ClInclude Include="Festiv.h" />

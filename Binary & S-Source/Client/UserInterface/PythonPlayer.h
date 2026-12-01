@@ -425,6 +425,9 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 		void UpdateMetinQueueVisuals();
 		void ClearMetinQueueVisuals();
 
+		//auto_hunt
+		void SetAutoHuntTargetVID(DWORD dwVID);
+
 		public:
 			void UpdateMetinQueuePositions();
 			void RenderMetinQueue();

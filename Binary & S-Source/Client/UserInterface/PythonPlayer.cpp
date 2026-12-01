@@ -1457,6 +1457,39 @@ bool CPythonPlayer::IsEquipItemInSlot(TItemPos Cell)
 	return pItemData->IsEquipment() ? true : false;
 }
 
+//auto_hunt
+void CPythonPlayer::SetAutoHuntTargetVID(DWORD dwVID)
+{
+	if (dwVID == 0)
+	{
+		__ClearAutoAttackTargetActorID();
+		__ClearReservedAction();
+		__ClearTarget();
+		return;
+	}
+
+	// Pacotes repetidos do pulso não podem reiniciar o combo.
+	if (m_dwAutoAttackTargetVID == dwVID)
+		return;
+
+	__ClearReservedAction();
+	__ClearAutoAttackTargetActorID();
+
+	CInstanceBase* pkInstMain = NEW_GetMainActorPtr();
+	CInstanceBase* pkInstTarget = NEW_FindActorPtr(dwVID);
+
+	if (!pkInstMain || !pkInstTarget ||
+		pkInstTarget->IsDead() ||
+		!pkInstMain->IsAttackableInstance(*pkInstTarget))
+	{
+		return;
+	}
+
+	SetTarget(dwVID, TRUE);
+	__SetAutoAttackTargetActorID(dwVID);
+	__ReserveClickActor(dwVID);
+}
+
 void CPythonPlayer::SetSkill(DWORD dwSlotIndex, DWORD dwSkillIndex)
 {
 	if (dwSlotIndex >= SKILL_MAX_NUM)

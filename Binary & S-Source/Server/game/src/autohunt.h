@@ -21,12 +21,13 @@ enum EAutoHuntState
 };
 
 
+
 typedef struct packet_auto_hunt_attack
 {
 	BYTE	bHeader;
 	BYTE	bRot;
 	WORD	wReserved;
-	DWORD	dwVID;
+	DWORD	dwTargetVID;
 } TPacketGCAutoHuntAttack;
 
 class CAutoHunt
@@ -39,6 +40,7 @@ class CAutoHunt
 		void Stop();
 		bool IsRunning() const;
 		EAutoHuntState GetState() const;
+		bool CanAttackTarget(LPCHARACTER victim);
 
 		int OnPulse();
 

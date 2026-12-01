@@ -424,10 +424,10 @@ bool CPythonNetworkStream::RecvAutoHuntAttackPacket()
 		return false;
 
 	CInstanceBase* attacker =
-		CPythonCharacterManager::Instance().GetInstancePtr(packet.dwVID);
+		CPythonCharacterManager::Instance().GetInstancePtr(packet.dwTargetVID);
 
 	if (attacker)
-		attacker->RunNormalAttack(packet.bRot * 5.0f);
+		CPythonPlayer::Instance().SetAutoHuntTargetVID(packet.dwTargetVID);
 
 	return true;
 }

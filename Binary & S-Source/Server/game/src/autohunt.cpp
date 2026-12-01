@@ -8,6 +8,22 @@
 #include "char_manager.h"
 #include "sectree.h"
 #include "utils.h"
+#include "desc.h"
+
+static const long AUTO_HUNT_SEARCH_RANGE = 3000;
+static const long AUTO_HUNT_ATTACK_RANGE = 300;
+
+static void SendAutoHuntTarget(LPCHARACTER owner, DWORD targetVID)
+{
+	if (!owner || !owner->GetDesc())
+		return;
+
+	TPacketGCAutoHuntAttack packet = {};
+	packet.bHeader = HEADER_GC_AUTO_HUNT_ATTACK;
+	packet.dwTargetVID = targetVID;
+
+	owner->GetDesc()->Packet(&packet, sizeof(packet));
+}
 
 EVENTINFO(auto_hunt_event_info)
 {
@@ -21,7 +37,9 @@ struct AutoHuntTargetFinder
 	long distance;
 
 	explicit AutoHuntTargetFinder(LPCHARACTER ch)
-		: owner(ch), targetVID(0), distance(301)
+		: owner(ch),
+		  targetVID(0),
+		  distance(AUTO_HUNT_SEARCH_RANGE + 1)
 	{
 	}
 
@@ -37,14 +55,19 @@ struct AutoHuntTargetFinder
 			candidate->IsDead() ||
 			candidate->GetMapIndex() != owner->GetMapIndex() ||
 			!battle_is_attackable(owner, candidate))
+		{
 			return;
+		}
 
 		const long candidateDistance = DISTANCE_APPROX(
 			owner->GetX() - candidate->GetX(),
 			owner->GetY() - candidate->GetY());
 
-		if (candidateDistance > 300 || candidateDistance >= distance)
+		if (candidateDistance > AUTO_HUNT_SEARCH_RANGE ||
+			candidateDistance >= distance)
+		{
 			return;
+		}
 
 		distance = candidateDistance;
 		targetVID = candidate->GetVID();
@@ -125,6 +148,7 @@ int CAutoHunt::OnPulse()
 		owner->IsObserverMode() || owner->IsWarping() ||
 		!owner->CanMove())
 	{
+		SendAutoHuntTarget(owner, 0);
 		m_event = NULL;
 		m_targetVID = 0;
 		m_state = AUTO_HUNT_STOPPED;
@@ -132,71 +156,36 @@ int CAutoHunt::OnPulse()
 	}
 
 	LPCHARACTER target = NULL;
+	LPSECTREE sectree = owner->GetSectree();
 
-	if (m_targetVID)
-		target = CHARACTER_MANAGER::instance().Find(m_targetVID);
-
-	if (!target ||
-		target->IsDead() ||
-		target->GetMapIndex() != owner->GetMapIndex() ||
-		(!target->IsMonster() && !target->IsStone()) ||
-		!battle_is_attackable(owner, target))
+	if (sectree)
 	{
-		m_targetVID = 0;
-		target = NULL;
-	}
+		AutoHuntTargetFinder finder(owner);
+		sectree->ForEachAround(finder);
 
-	if (target)
-	{
-		const long distance = DISTANCE_APPROX(
-			owner->GetX() - target->GetX(),
-			owner->GetY() - target->GetY());
-
-		if (distance > 300)
-		{
-			m_targetVID = 0;
-			target = NULL;
-		}
+		if (finder.targetVID)
+			target = CHARACTER_MANAGER::instance().Find(finder.targetVID);
 	}
 
 	if (!target)
 	{
-		LPSECTREE sectree = owner->GetSectree();
-
-		if (sectree)
-		{
-			AutoHuntTargetFinder finder(owner);
-			sectree->ForEachAround(finder);
-			m_targetVID = finder.targetVID;
-
-			if (m_targetVID)
-				target = CHARACTER_MANAGER::instance().Find(m_targetVID);
-		}
-	}
-
-	if (target &&
-	!target->IsDead() &&
-	battle_is_attackable(owner, target))
-	{
-		const long targetX = target->GetX();
-		const long targetY = target->GetY();
-
-		owner->SetRotationToXY(targetX, targetY);
-		owner->Attack(target, 0);
-
-		TPacketGCAutoHuntAttack packet = {};
-		packet.bHeader = HEADER_GC_AUTO_HUNT_ATTACK;
-		packet.bRot = static_cast<BYTE>(
-			static_cast<int>(owner->GetRotation()) / 5);
-		packet.dwVID = owner->GetVID();
-
-		owner->PacketView(&packet, sizeof(packet), owner);
-		m_state = AUTO_HUNT_ATTACKING;
+		m_targetVID = 0;
+		SendAutoHuntTarget(owner, 0);
+		m_state = AUTO_HUNT_SEARCHING;
 	}
 	else
 	{
-		m_targetVID = 0;
-		m_state = AUTO_HUNT_SEARCHING;
+		m_targetVID = target->GetVID();
+
+		const long distance = DISTANCE_APPROX(
+			owner->GetX() - target->GetX(),
+			owner->GetY() - target->GetY());
+
+		SendAutoHuntTarget(owner, m_targetVID);
+
+		m_state = distance <= AUTO_HUNT_ATTACK_RANGE
+			? AUTO_HUNT_ATTACKING
+			: AUTO_HUNT_MOVING;
 	}
 
 	return PASSES_PER_SEC(1);
@@ -204,9 +193,13 @@ int CAutoHunt::OnPulse()
 
 void CAutoHunt::Stop()
 {
+	LPCHARACTER owner = m_owner;
+	SendAutoHuntTarget(owner, 0);
+
 	if (m_event)
 		event_cancel(&m_event);
 
+	m_targetVID = 0;
 	m_state = AUTO_HUNT_STOPPED;
 }
 
@@ -218,4 +211,27 @@ bool CAutoHunt::IsRunning() const
 EAutoHuntState CAutoHunt::GetState() const
 {
 	return m_state;
+}
+
+bool CAutoHunt::CanAttackTarget(LPCHARACTER victim)
+{
+	LPCHARACTER owner = m_owner;
+
+	if (!owner || !victim || victim == owner)
+		return false;
+
+	if (victim->IsDead() ||
+		victim->GetMapIndex() != owner->GetMapIndex() ||
+		(!victim->IsMonster() && !victim->IsStone()) ||
+		!battle_is_attackable(owner, victim))
+	{
+		return false;
+	}
+
+	// O alvo escolhido pelo Auto Hunt é permitido.
+	if (victim->GetVID() == m_targetVID)
+		return true;
+
+	// Também permite os mobs que estão atacando este personagem.
+	return victim->GetVictim() == owner;
 }

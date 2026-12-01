@@ -1675,6 +1675,17 @@ PyObject* netSendFestivalOpen(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildNone();
 }
 
+PyObject* netSendFestivalGuildParticipations(PyObject* poSelf,PyObject* poArgs)
+{
+	CPythonNetworkStream& rkNetStream =
+		CPythonNetworkStream::Instance();
+
+	if (!rkNetStream.SendFestivalGuildParticipations())
+		return Py_BuildException();
+
+	return Py_BuildNone();
+}
+
 PyObject* netSendFestivalParticipations(PyObject* poSelf,PyObject* poArgs)
 {
 	CPythonNetworkStream& rkNetStream =
@@ -2542,8 +2553,8 @@ void initnet()
 		{ "SendFestivalClaimPending",				netSendFestivalClaimPending,				METH_VARARGS },
 		{ "SendFestivalRenewMissions",				netSendFestivalRenewMissions,				METH_VARARGS },
 		{ "SendFestivalGuildRanking",				netSendFestivalGuildRanking,				METH_VARARGS },
-
-		{"SendFestivalParticipations",				netSendFestivalParticipations,				METH_VARARGS },
+		{ "SendFestivalParticipations",				netSendFestivalParticipations,				METH_VARARGS },
+		{ "SendFestivalGuildParticipations",		netSendFestivalGuildParticipations,			METH_VARARGS },
 
 #ifdef ENABLE_SHOW_CHEST_DROP
 		{ "SendChestDropInfo",						netSendChestDropInfo,						METH_VARARGS },
