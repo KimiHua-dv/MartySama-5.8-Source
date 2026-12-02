@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Auto Hunt interface adapted from the supplied AutoHunt V2 UI.
+#auto_hunt: alternate Auto Hunt interface adapted from the supplied AutoHunt V2 UI.
 # Target selection and hunt decisions remain server-side.
 import ui
 import mouseModule

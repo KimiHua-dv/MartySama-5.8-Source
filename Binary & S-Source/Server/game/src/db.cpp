@@ -446,6 +446,7 @@ void DBManager::SendAuthLogin(LPDESC d)
 	ptod.dwLoginKey = d->GetLoginKey();
 	ptod.bBillType = pkLD->GetBillType();
 	ptod.dwBillID = pkLD->GetBillID();
+	//auto_hunt: send account premium expiry to the game process.
 	ptod.dwAutoHuntPremiumExpire = r.dwAutoHuntPremiumExpire;
 
 	thecore_memcpy(ptod.iPremiumTimes, pkLD->GetPremiumPtr(), sizeof(ptod.iPremiumTimes));
@@ -702,6 +703,7 @@ void DBManager::AnalyzeReturnQuery(SQLMsg * pMsg)
 						}
 
 						if (row[col])
+							//auto_hunt: read the premium expiry selected from account.premium.
 							str_to_number(dwAutoHuntPremiumExpire, row[col]);
 					}
 
@@ -762,6 +764,7 @@ void DBManager::AnalyzeReturnQuery(SQLMsg * pMsg)
 						TAccountTable & r = d->GetAccountTable();
 
 						r.id = dwID;
+						//auto_hunt: retain premium expiry on the authenticated account.
 						r.dwAutoHuntPremiumExpire = dwAutoHuntPremiumExpire;
 						trim_and_lower(pinfo->login, r.login, sizeof(r.login));
 						strlcpy(r.passwd, pinfo->passwd, sizeof(r.passwd));

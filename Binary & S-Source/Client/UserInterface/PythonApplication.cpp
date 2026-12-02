@@ -22,6 +22,118 @@ double g_specularSpd=0.007f;
 
 CPythonApplication * CPythonApplication::ms_pInstance;
 
+//auto_hunt: draw the Focus radius in world space after map rendering.
+static void RenderAutoHuntFocusRange()
+{
+	CPythonPlayer& player = CPythonPlayer::Instance();
+	if (!player.IsAutoHuntFocusVisible())
+		return;
+
+	CInstanceBase* mainActor = player.NEW_GetMainActorPtr();
+	if (!mainActor)
+		return;
+
+	const int segmentCount = 64;
+	const float radius = player.GetAutoHuntFocusRangeMeters() * 100.0f;
+	const float innerRadius = max(0.0f, radius - 50.0f);
+	const float pulse = player.GetAutoHuntFocusPulseAlpha();
+	const BYTE alpha = static_cast<BYTE>(175.0f + pulse * 80.0f);
+	const DWORD ringColor = D3DCOLOR_ARGB(alpha, 0, 205, 255);
+	SPDTVertexRaw ringVertices[(segmentCount + 1) * 2];
+	TPixelPosition logicalPosition;
+	mainActor->NEW_GetPixelPosition(&logicalPosition);
+	const float renderCenterY = -logicalPosition.y;
+	const float twoPi = D3DX_PI * 2.0f;
+
+	for (int i = 0; i <= segmentCount; ++i)
+	{
+		const float angle = twoPi * i / segmentCount;
+		const float cosAngle = cosf(angle);
+		const float sinAngle = sinf(angle);
+		const float outerX = logicalPosition.x + cosAngle * radius;
+		const float outerLogicalY = logicalPosition.y + sinAngle * radius;
+		const float outerY = -outerLogicalY;
+		const float innerX = logicalPosition.x + cosAngle * innerRadius;
+		const float innerLogicalY = logicalPosition.y + sinAngle * innerRadius;
+		const float innerY = -innerLogicalY;
+		const float outerHeight = CPythonBackground::Instance().GetTerrainHeight(
+			outerX, outerLogicalY) + 5.0f;
+		const float innerHeight = CPythonBackground::Instance().GetTerrainHeight(
+			innerX, innerLogicalY) + 5.0f;
+		const int vertexIndex = i * 2;
+
+		ringVertices[vertexIndex].px = outerX;
+		ringVertices[vertexIndex].py = outerY;
+		ringVertices[vertexIndex].pz = outerHeight;
+		ringVertices[vertexIndex].diffuse = ringColor;
+		ringVertices[vertexIndex].u = 0.0f;
+		ringVertices[vertexIndex].v = 0.0f;
+		ringVertices[vertexIndex + 1].px = innerX;
+		ringVertices[vertexIndex + 1].py = innerY;
+		ringVertices[vertexIndex + 1].pz = innerHeight;
+		ringVertices[vertexIndex + 1].diffuse = ringColor;
+		ringVertices[vertexIndex + 1].u = 0.0f;
+		ringVertices[vertexIndex + 1].v = 0.0f;
+	}
+
+	STATEMANAGER.SaveTexture(0, NULL);
+	STATEMANAGER.SaveTexture(1, NULL);
+	STATEMANAGER.SaveTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+	STATEMANAGER.SaveTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+	STATEMANAGER.SaveTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+	STATEMANAGER.SaveTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+	STATEMANAGER.SaveTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+	STATEMANAGER.SaveTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+	STATEMANAGER.SaveRenderState(D3DRS_ZENABLE, TRUE);
+	STATEMANAGER.SaveRenderState(D3DRS_FOGENABLE, FALSE);
+	STATEMANAGER.SaveRenderState(D3DRS_LIGHTING, FALSE);
+	STATEMANAGER.SaveRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+	STATEMANAGER.SaveRenderState(D3DRS_ZWRITEENABLE, FALSE);
+	STATEMANAGER.SaveRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+	STATEMANAGER.SaveRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+	STATEMANAGER.SaveRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+	STATEMANAGER.SaveRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+	D3DXMATRIX identityWorld;
+	D3DXMatrixIdentity(&identityWorld);
+	STATEMANAGER.SaveTransform(D3DTS_WORLD, &identityWorld);
+
+#if defined(DIRECTX9)
+	DWORD oldFVF = 0;
+	STATEMANAGER.GetFVF(&oldFVF);
+	STATEMANAGER.SetFVF(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#else
+	DWORD oldVertexShader = 0;
+	STATEMANAGER.GetVertexShader(&oldVertexShader);
+	STATEMANAGER.SetVertexShader(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#endif
+	STATEMANAGER.DrawPrimitiveUP(D3DPT_TRIANGLESTRIP,
+		segmentCount * 2, ringVertices, sizeof(SPDTVertexRaw));
+#if defined(DIRECTX9)
+	STATEMANAGER.SetFVF(oldFVF);
+#else
+	STATEMANAGER.SetVertexShader(oldVertexShader);
+#endif
+	STATEMANAGER.RestoreTransform(D3DTS_WORLD);
+
+	STATEMANAGER.RestoreRenderState(D3DRS_ALPHABLENDENABLE);
+	STATEMANAGER.RestoreRenderState(D3DRS_DESTBLEND);
+	STATEMANAGER.RestoreRenderState(D3DRS_SRCBLEND);
+	STATEMANAGER.RestoreRenderState(D3DRS_LIGHTING);
+	STATEMANAGER.RestoreRenderState(D3DRS_ZWRITEENABLE);
+	STATEMANAGER.RestoreRenderState(D3DRS_CULLMODE);
+	STATEMANAGER.RestoreRenderState(D3DRS_ALPHATESTENABLE);
+	STATEMANAGER.RestoreRenderState(D3DRS_FOGENABLE);
+	STATEMANAGER.RestoreRenderState(D3DRS_ZENABLE);
+	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ALPHAOP);
+	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_COLOROP);
+	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_ALPHAOP);
+	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_ALPHAARG1);
+	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLOROP);
+	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLORARG1);
+	STATEMANAGER.RestoreTexture(1);
+	STATEMANAGER.RestoreTexture(0);
+}
+
 float c_fDefaultCameraRotateSpeed = 1.5f;
 float c_fDefaultCameraPitchSpeed = 1.5f;
 float c_fDefaultCameraZoomSpeed = 0.05f;
@@ -289,6 +401,7 @@ void CPythonApplication::RenderGame()
 		m_pyBackground.EndEnvironment();
 
 		m_pyBackground.RenderAfterLensFlare();
+		RenderAutoHuntFocusRange();
 
 #ifndef DISABLE_POST_PROCESSING
 		if (Frustum::instance().graphicsLevel != 0)
@@ -365,6 +478,7 @@ void CPythonApplication::RenderGame()
 	m_pyBackground.EndEnvironment();
 	DWORD t17=ELTimer_GetMSec();
 	m_pyBackground.RenderAfterLensFlare();
+	RenderAutoHuntFocusRange();
 	DWORD t18=ELTimer_GetMSec();
 	DWORD tEnd=ELTimer_GetMSec();
 

@@ -162,6 +162,7 @@ void CPythonPlayer::ClickSkillSlot(DWORD dwSlotIndex)
 	}
 }
 
+//auto_hunt: route server-requested skills through normal client validation.
 bool CPythonPlayer::UseAutoHuntSkill(DWORD dwSkillVnum)
 {
 	DWORD dwSlotIndex = 0;

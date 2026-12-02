@@ -208,6 +208,7 @@ class CMainPacketHeaderMap : public CNetworkPacketHeaderMap
 
 			Set(HEADER_GC_FESTIVAL,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCFestival),DYNAMIC_SIZE_PACKET));
 
+			//auto_hunt: register server target/skill/item action packet size.
 			Set(HEADER_GC_AUTO_HUNT_ATTACK,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCAutoHuntAttack),STATIC_SIZE_PACKET));
 
 #ifdef ENABLE_SWITCHBOT_WORLDARD

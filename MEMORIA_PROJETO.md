@@ -3,7 +3,7 @@
 Memória viva do projeto. A IA deve **ler este arquivo no início de cada sessão** e **atualizá-lo ao final**.
 Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no repositório.
 
-Última atualização: 2026-12-01
+Última atualização: 2026-12-02
 
 ---
 
@@ -118,3 +118,21 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 - Assinatura: trocada a verificação do item temporário 30182 pelo `account.premium` datetime; game consulta `UNIX_TIMESTAMP(premium)` no login, transmite a expiração no pacote interno game↔db e `CAutoHunt` exige data futura para configurar e usar itens. Sem mudanças no protocolo do client ou no schema.
 - Suposição: `account.premium` armazena o instante de expiração; `NULL`/data passada significa sem assinatura. Mudanças antecipadas na coluna serão observadas após novo login; a expiração é respeitada sem relog.
 - Compilação/teste: não realizados; recompilar game e db server e validar blends e estados de assinatura.
+
+### 2026-12-02 — Auto Hunt (filtro de nível dos monstros)
+- Implementado filtro relativo ao nível do personagem: padrão de −15/+15; limites ajustáveis de −100 a 0 e de 0 a +100 em passos de 5.
+- Interface: seta ao lado de **Atacar** abre painel com os botões para ajustar os níveis mínimo e máximo.
+- Cliente envia as opções ao iniciar via `/auto_hunt levels <filtro> <somenteMetins> <mínimo> <máximo>`; os dois primeiros valores são 0/1.
+- Busca e validação: **Atacar On** aplica a faixa aos mobs e Metins; **Atacar Off** aceita qualquer nível. **Somente Metins On** exclui mobs comuns, mesmo com o filtro de nível desligado.
+- Compilação e teste no jogo não realizados. Testar On e Off; com On, validar personagem nível 75 contra mobs e Metins nos limites 60–90 e fora deles; com Off, validar qualquer nível.
+- A fila de Metins existente fica no cliente (CPythonPlayer e root/metinqueue.py), enquanto o Auto Hunt seleciona alvos no servidor; a integração futura deve priorizar o VID da fila existente, sem duplicar a fila.
+- Corrigido o bloqueio de ataques manuais durante Auto Hunt: filtros restringem apenas a seleção automática; o pacote de ataque normal do jogador segue a validação nativa do servidor. Ataque manual fora do alvo automático passa a ser prioridade até o alvo morrer ou ficar inválido, e então a busca filtrada retoma. Compilação e teste ainda pendentes.
+- Foco (concluído e validado no client): alcance configurável de 3 a 30 metros (100 unidades de coordenada por metro); Off preserva o raio automático anterior de 30 m. Busca, alvos manuais e perseguição são limitados ao raio enquanto Focus está On. O cliente desenha uma faixa azul ciano pulsante sobre o terreno durante o foco e por três segundos ao alterar o valor. Renderização confirmada no jogo; a posição 3D usa Y invertido em relação à coordenada lógica do personagem. Logs temporários de diagnóstico removidos após a validação.
+- Premium Auto Hunt (implementação local, compilação pendente): ao iniciar, consulta `UNIX_TIMESTAMP(premium)` pelo ID da conta e atualiza o prazo na sessão; configurar/executar skills e configurar/usar itens exige premium ativo. Ataque automático básico segue disponível sem premium.
+
+### 2026-12-02 — Auto Hunt (premium para skills e atualização ao ativar)
+- Feito: `CAutoHunt::RefreshSubscription()` consulta `account.premium` ao ativar; configurar/executar skills, assim como configurar/usar itens, exige assinatura ativa. `/auto_hunt start` informa no chat o estado premium atualizado.
+- Confirmado na source: o login carrega `UNIX_TIMESTAMP(premium)` e envia a expiração à sessão; itens já validavam esse campo em memória; `DBManager::DirectQuery()` e leitura com `mysql_fetch_row()` são mecanismos usados nesta source.
+- Decisões: manter ataque básico Auto Hunt disponível sem premium; restringir a camada premium às skills e itens; falha na consulta limpa o prazo em memória, bloqueando recursos premium, sem impedir o ataque básico.
+- Compilou/testou na VM: não; aguarda compilação do game e testes com assinatura ativa/expirada e compra durante sessão.
+- Próximo passo: compilar o game; ativar após compra sem relogar; repetir sem premium e confirmar bloqueio de skills/itens e continuidade do ataque básico.

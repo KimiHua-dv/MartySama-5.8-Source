@@ -1,4 +1,5 @@
 #pragma once
+//auto_hunt: shared client/server packet layout and action identifiers.
 #include <Python27/bitset.h>
 #include <minwindef.h>
 enum headerAutoHunt

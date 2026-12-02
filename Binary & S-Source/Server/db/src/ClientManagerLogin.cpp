@@ -146,6 +146,7 @@ void CClientManager::QUERY_LOGIN_BY_KEY(CPeer * pkPeer, DWORD dwHandle, TPacketG
 	memset(pkTab, 0, sizeof(TAccountTable));
 
 	pkTab->id = r.id;
+	//auto_hunt: copy premium expiry into the login result.
 	pkTab->dwAutoHuntPremiumExpire = r.dwAutoHuntPremiumExpire;
 	trim_and_lower(r.login, pkTab->login, sizeof(pkTab->login));
 	strlcpy(pkTab->passwd, r.passwd, sizeof(pkTab->passwd));

@@ -4787,10 +4787,12 @@ ACMD(do_festival)
 //auto_hunt
 ACMD(do_auto_hunt)
 {
-	char arg1[128], arg2[128], arg3[128];
+	char arg1[128], arg2[128], arg3[128], arg4[128], arg5[128];
 	const char* rest = one_argument(argument, arg1, sizeof(arg1));
 	const char* rest2 = one_argument(rest, arg2, sizeof(arg2));
-	one_argument(rest2, arg3, sizeof(arg3));
+	const char* rest3 = one_argument(rest2, arg3, sizeof(arg3));
+	const char* rest4 = one_argument(rest3, arg4, sizeof(arg4));
+	one_argument(rest4, arg5, sizeof(arg5));
 
 	if (!strcmp(arg1, "start"))
 	{
@@ -4800,6 +4802,11 @@ ACMD(do_auto_hunt)
 			return;
 		}
 		ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt iniciado. Ciclo server-side ativo.");
+		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		if (autoHunt && autoHunt->HasActiveSubscription())
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: assinatura premium ativa; skills e itens habilitados.");
+		else
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: premium inativo; skills e itens premium desabilitados.");
 		ch->ChatPacket(CHAT_TYPE_COMMAND, "AutoHuntStatus 1");
 	}
 	else if (!strcmp(arg1, "stop"))
@@ -4818,12 +4825,85 @@ ACMD(do_auto_hunt)
 		}
 		autoHunt->ClearConfiguration();
 	}
+	else if (!strcmp(arg1, "levels"))
+	{
+		int levelFilterEnabled = 1;
+		int metinsOnly = 0;
+		int minLevelOffset = -15;
+		int maxLevelOffset = 15;
+		bool validArguments;
+
+		if (arg5[0])
+		{
+			validArguments = str_to_number(levelFilterEnabled, arg2) &&
+				str_to_number(metinsOnly, arg3) &&
+				str_to_number(minLevelOffset, arg4) &&
+				str_to_number(maxLevelOffset, arg5) &&
+				(levelFilterEnabled == 0 || levelFilterEnabled == 1) &&
+				(metinsOnly == 0 || metinsOnly == 1);
+		}
+		else if (arg4[0])
+		{
+			// Previous command format: levels <filter> <min> <max>.
+			validArguments = str_to_number(levelFilterEnabled, arg2) &&
+				str_to_number(minLevelOffset, arg3) &&
+				str_to_number(maxLevelOffset, arg4) &&
+				(levelFilterEnabled == 0 || levelFilterEnabled == 1);
+		}
+		else
+		{
+			// Legacy format: levels <min> <max> enables the level filter.
+			validArguments = str_to_number(minLevelOffset, arg2) &&
+				str_to_number(maxLevelOffset, arg3);
+		}
+
+		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		if (!validArguments)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Filtro invalido. Use: levels <filtro0|1> <somenteMetins0|1> <-100..0> <0..100>.");
+		else if (!autoHunt)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Inicie o Auto Hunt antes de configurar.");
+		else if (!autoHunt->SetTargetOptions(levelFilterEnabled != 0,
+			metinsOnly != 0, minLevelOffset, maxLevelOffset))
+			ch->ChatPacket(CHAT_TYPE_INFO, "Filtro invalido. Use valores entre -100 e 0, e entre 0 e 100.");
+		else if (metinsOnly && levelFilterEnabled)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: somente Metins dos niveis %d ao %d.",
+				ch->GetLevel() + minLevelOffset, ch->GetLevel() + maxLevelOffset);
+		else if (metinsOnly)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: somente Metins, qualquer nivel.");
+		else if (levelFilterEnabled)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: filtro ativo, monstros e Metins do nivel %d ao %d.",
+				ch->GetLevel() + minLevelOffset, ch->GetLevel() + maxLevelOffset);
+		else
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: qualquer mob pode ser alvo.");
+	}
+	else if (!strcmp(arg1, "focus"))
+	{
+		int enabled = 0;
+		int rangeMeters = 30;
+		const bool validArguments = str_to_number(enabled, arg2) &&
+			str_to_number(rangeMeters, arg3) && (enabled == 0 || enabled == 1);
+		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		if (!validArguments)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt focus <0|1> <3..30 metros>.");
+		else if (!autoHunt)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Inicie o Auto Hunt antes de configurar.");
+		else if (!autoHunt->SetFocusRange(enabled != 0, rangeMeters))
+			ch->ChatPacket(CHAT_TYPE_INFO, "Alcance de foco invalido. Use entre 3 e 30 metros.");
+		else if (enabled)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: foco ativo em %d metros.", rangeMeters);
+		else
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: foco desligado; alcance padrao de 30 metros.");
+	}
 	else if (!strcmp(arg1, "skill"))
 	{
 		DWORD skillVnum = 0;
 		str_to_number(skillVnum, arg2);
 		CAutoHunt* autoHunt = ch->GetAutoHunt();
-		if (!autoHunt || !autoHunt->SetSkill(skillVnum))
+		if (!autoHunt)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Inicie o Auto Hunt antes de configurar.");
+		else if (!autoHunt->HasActiveSubscription())
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: sua assinatura premium nao esta ativa; skills desabilitadas.");
+		else if (!autoHunt->SetSkill(skillVnum))
 			ch->ChatPacket(CHAT_TYPE_INFO, "Skill invalida ou limite de doze skills atingido.");
 		else
 			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: skill ofensiva %u configurada.", skillVnum);
@@ -4847,6 +4927,6 @@ ACMD(do_auto_hunt)
 	}
 	else
 	{
-		ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt start | stop | clear | skill <vnum> | item <slot_mochila> <espaco_0-11>");
+		ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt start | stop | clear | levels <filtro0|1> <somenteMetins0|1> <-100..0> <0..100> | focus <0|1> <3..30m> | skill <vnum> | item <slot_mochila> <espaco_0-11>");
 	}
 }

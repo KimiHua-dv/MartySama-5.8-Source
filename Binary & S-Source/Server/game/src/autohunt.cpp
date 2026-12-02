@@ -1,4 +1,5 @@
 #include "stdafx.h"
+//auto_hunt: authoritative target selection, movement, skills, and item cycle.
 #include "autohunt.h"
 
 #include "char.h"
@@ -13,9 +14,13 @@
 #include "item.h"
 #include "unique_item.h"
 #include "blend_item.h"
+#include "db.h"
 
 static const long AUTO_HUNT_SEARCH_RANGE = 3000;
 static const long AUTO_HUNT_ATTACK_RANGE = 300;
+static const int AUTO_HUNT_MIN_FOCUS_RANGE_METERS = 3;
+static const int AUTO_HUNT_MAX_FOCUS_RANGE_METERS = 30;
+static const long AUTO_HUNT_UNITS_PER_METER = 100;
 
 static bool IsNativeAutoRecoveryItem(DWORD vnum)
 {
@@ -168,13 +173,24 @@ EVENTINFO(auto_hunt_event_info)
 struct AutoHuntTargetFinder
 {
 	LPCHARACTER owner;
+	bool levelFilterEnabled;
+	bool metinsOnly;
+	long searchRange;
+	int minLevelOffset;
+	int maxLevelOffset;
 	DWORD targetVID;
 	long distance;
 
-	explicit AutoHuntTargetFinder(LPCHARACTER ch)
+	AutoHuntTargetFinder(LPCHARACTER ch, bool filterEnabled, bool onlyMetins,
+		long targetSearchRange, int minOffset, int maxOffset)
 		: owner(ch),
+		  levelFilterEnabled(filterEnabled),
+		  metinsOnly(onlyMetins),
+		  searchRange(targetSearchRange),
+		  minLevelOffset(minOffset),
+		  maxLevelOffset(maxOffset),
 		  targetVID(0),
-		  distance(AUTO_HUNT_SEARCH_RANGE + 1)
+		  distance(targetSearchRange + 1)
 	{
 	}
 
@@ -187,6 +203,11 @@ struct AutoHuntTargetFinder
 
 		if (candidate == owner ||
 			(!candidate->IsMonster() && !candidate->IsStone()) ||
+			(metinsOnly && !candidate->IsStone()) ||
+			(levelFilterEnabled &&
+			 (candidate->IsMonster() || candidate->IsStone()) &&
+			 (candidate->GetLevel() < owner->GetLevel() + minLevelOffset ||
+			  candidate->GetLevel() > owner->GetLevel() + maxLevelOffset)) ||
 			candidate->IsDead() ||
 			candidate->GetMapIndex() != owner->GetMapIndex() ||
 			!battle_is_attackable(owner, candidate))
@@ -198,7 +219,7 @@ struct AutoHuntTargetFinder
 			owner->GetX() - candidate->GetX(),
 			owner->GetY() - candidate->GetY());
 
-		if (candidateDistance > AUTO_HUNT_SEARCH_RANGE ||
+		if (candidateDistance > searchRange ||
 			candidateDistance >= distance)
 		{
 			return;
@@ -238,9 +259,16 @@ CAutoHunt::CAutoHunt(CHARACTER* owner)
 	  m_event(NULL),
 	  m_state(AUTO_HUNT_STOPPED),
 	  m_targetVID(0),
+	  m_manualTargetVID(0),
 	  m_skillCount(0),
 	  m_nextSkillIndex(0),
-	  m_dwNextActionTime(0)
+	  m_dwNextActionTime(0),
+	  m_levelFilterEnabled(false),
+	  m_metinsOnly(false),
+	  m_focusEnabled(false),
+	  m_focusRangeMeters(AUTO_HUNT_MAX_FOCUS_RANGE_METERS),
+	  m_minLevelOffset(-15),
+	  m_maxLevelOffset(15)
 {
 	memset(m_skillVnums, 0, sizeof(m_skillVnums));
 	memset(m_skillCooldowns, 0, sizeof(m_skillCooldowns));
@@ -263,6 +291,9 @@ bool CAutoHunt::Start()
 
 	if (!owner || !owner->IsPC() || !owner->GetDesc())
 		return false;
+
+	// Refresh account.premium whenever the player activates Auto Hunt.
+	RefreshSubscription();
 
 	if (m_event)
 		return true;
@@ -327,16 +358,47 @@ int CAutoHunt::OnPulse()
 		}
 	}
 
+	const long focusSearchRange = m_focusEnabled
+		? m_focusRangeMeters * AUTO_HUNT_UNITS_PER_METER
+		: AUTO_HUNT_SEARCH_RANGE;
 	LPCHARACTER target = NULL;
 	LPSECTREE sectree = owner->GetSectree();
-
-	if (sectree)
+	if (m_manualTargetVID)
 	{
-		AutoHuntTargetFinder finder(owner);
+		LPCHARACTER manualTarget = CHARACTER_MANAGER::instance().Find(m_manualTargetVID);
+		if (manualTarget && !manualTarget->IsDead() &&
+			manualTarget->GetMapIndex() == owner->GetMapIndex() &&
+			(manualTarget->IsMonster() || manualTarget->IsStone()) &&
+			DISTANCE_APPROX(owner->GetX() - manualTarget->GetX(),
+				owner->GetY() - manualTarget->GetY()) <= focusSearchRange &&
+			battle_is_attackable(owner, manualTarget))
+		{
+			target = manualTarget;
+		}
+		else
+		{
+			m_manualTargetVID = 0;
+		}
+	}
+
+	if (!target && sectree)
+	{
+		AutoHuntTargetFinder finder(owner, m_levelFilterEnabled, m_metinsOnly,
+			focusSearchRange,
+			m_minLevelOffset, m_maxLevelOffset);
 		sectree->ForEachAround(finder);
 
 		if (finder.targetVID)
 			target = CHARACTER_MANAGER::instance().Find(finder.targetVID);
+	}
+
+	if (target && m_focusEnabled &&
+		DISTANCE_APPROX(owner->GetX() - target->GetX(),
+			owner->GetY() - target->GetY()) > focusSearchRange)
+	{
+		if (m_manualTargetVID == target->GetVID())
+			m_manualTargetVID = 0;
+		target = NULL;
 	}
 
 	if (!target)
@@ -362,7 +424,7 @@ int CAutoHunt::OnPulse()
 		// Skills/items are dispatched through the client's normal packet path.
 		// The server remains authoritative: UseSkill/UseItem perform all native
 		// validation when the client returns the corresponding CG packet.
-		if (distance <= AUTO_HUNT_ATTACK_RANGE && m_skillCount)
+		if (HasActiveSubscription() && distance <= AUTO_HUNT_ATTACK_RANGE && m_skillCount)
 		{
 			for (BYTE tries = 0; tries < m_skillCount; ++tries)
 			{
@@ -408,6 +470,7 @@ void CAutoHunt::Stop()
 		event_cancel(&m_event);
 
 	m_targetVID = 0;
+	m_manualTargetVID = 0;
 	m_state = AUTO_HUNT_STOPPED;
 }
 
@@ -424,38 +487,83 @@ bool CAutoHunt::HasActiveSubscription() const
 		static_cast<DWORD>(get_global_time());
 }
 
+bool CAutoHunt::RefreshSubscription()
+{
+	LPCHARACTER owner = m_owner;
+	if (!owner || !owner->GetDesc())
+		return false;
+
+	const DWORD accountID = owner->GetDesc()->GetAccountTable().id;
+	auto pMsg = DBManager::instance().DirectQuery(
+		"SELECT UNIX_TIMESTAMP(premium) FROM account WHERE id = %u",
+		accountID);
+
+	if (!pMsg || pMsg->uiSQLErrno != 0 || !pMsg->Get() ||
+		!pMsg->Get()->pSQLResult)
+	{
+		sys_err("Auto Hunt: falha ao atualizar premium da conta %u", accountID);
+		owner->GetDesc()->GetAccountTable().dwAutoHuntPremiumExpire = 0;
+		return false;
+	}
+
+	MYSQL_ROW row = mysql_fetch_row(pMsg->Get()->pSQLResult);
+	DWORD expiration = 0;
+	if (row && row[0])
+		str_to_number(expiration, row[0]);
+
+	owner->GetDesc()->GetAccountTable().dwAutoHuntPremiumExpire = expiration;
+	return true;
+}
+
 EAutoHuntState CAutoHunt::GetState() const
 {
 	return m_state;
 }
 
-bool CAutoHunt::CanAttackTarget(LPCHARACTER victim)
+void CAutoHunt::SetManualTarget(LPCHARACTER victim)
 {
 	LPCHARACTER owner = m_owner;
-
-	if (!owner || !victim || victim == owner)
-		return false;
-
-	if (victim->IsDead() ||
+	if (!m_event || !owner || !victim || victim == owner || victim->IsDead() ||
 		victim->GetMapIndex() != owner->GetMapIndex() ||
-		(!victim->IsMonster() && !victim->IsStone()) ||
-		!battle_is_attackable(owner, victim))
-	{
+		(!victim->IsMonster() && !victim->IsStone()))
+		return;
+
+	if (victim->GetVID() != m_targetVID)
+		m_manualTargetVID = victim->GetVID();
+}
+
+bool CAutoHunt::SetTargetOptions(bool levelFilterEnabled, bool metinsOnly,
+	int minLevelOffset, int maxLevelOffset)
+{
+	if (minLevelOffset < -100 || minLevelOffset > 0 ||
+		maxLevelOffset < 0 || maxLevelOffset > 100)
 		return false;
-	}
 
-	// O alvo escolhido pelo Auto Hunt é permitido.
-	if (victim->GetVID() == m_targetVID)
-		return true;
+	m_minLevelOffset = minLevelOffset;
+	m_maxLevelOffset = maxLevelOffset;
+	m_levelFilterEnabled = levelFilterEnabled;
+	m_metinsOnly = metinsOnly;
+	m_targetVID = 0;
+	return true;
+}
 
-	// Também permite os mobs que estão atacando este personagem.
-	return victim->GetVictim() == owner;
+bool CAutoHunt::SetFocusRange(bool enabled, int rangeMeters)
+{
+	if (rangeMeters < AUTO_HUNT_MIN_FOCUS_RANGE_METERS ||
+		rangeMeters > AUTO_HUNT_MAX_FOCUS_RANGE_METERS)
+		return false;
+
+	m_focusEnabled = enabled;
+	m_focusRangeMeters = rangeMeters;
+	m_targetVID = 0;
+	return true;
 }
 
 bool CAutoHunt::SetSkill(DWORD skillVnum)
 {
 	LPCHARACTER owner = m_owner;
-	if (!owner || !owner->IsPC() || skillVnum == 0 || skillVnum == SKILL_COMBO ||
+	if (!owner || !owner->IsPC() || !HasActiveSubscription() ||
+		skillVnum == 0 || skillVnum == SKILL_COMBO ||
 		skillVnum >= SKILL_MAX_NUM || !owner->CanUseSkill(skillVnum) ||
 		owner->GetSkillLevel(skillVnum) == 0)
 		return false;

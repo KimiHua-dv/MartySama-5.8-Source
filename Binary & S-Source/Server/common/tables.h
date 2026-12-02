@@ -326,6 +326,7 @@ typedef struct SAccountTable
 	char		passwd[PASSWD_MAX_LEN + 1];
 	char		social_id[SOCIAL_ID_MAX_LEN + 1];
 	char		status[ACCOUNT_STATUS_MAX_LEN + 1];
+	//auto_hunt: account premium expiry carried with login data.
 	DWORD		dwAutoHuntPremiumExpire;
 	BYTE		bEmpire;
 	TSimplePlayer	players[PLAYER_PER_ACCOUNT];
@@ -1009,6 +1010,7 @@ typedef struct SPacketGDAuthLogin
 	BYTE	bBillType;
 	DWORD	dwBillID;
 	int		iPremiumTimes[PREMIUM_MAX_NUM];
+	//auto_hunt: account premium expiry forwarded with DB auth login.
 	DWORD	dwAutoHuntPremiumExpire;
 } TPacketGDAuthLogin;
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Auto Hunt layout modelled on the official Metin2 window (249 x 485).
+#auto_hunt: Auto Hunt layout, slots, target filter, and Focus range panels.
 
 SLOT_COUNT = 12
 SLOT_COLUMNS = 6
@@ -60,12 +60,12 @@ def MakeSettingRow(name, text, y):
 			{
 				"name": name + "_label",
 				"type": "text",
-				"x": 0,
+				"x": 5,
 				"y": 2,
 				"width": 168,
 				"height": 14,
 				"text": text,
-				"text_horizontal_align": "center",
+				# "text_horizontal_align": "center",
 			},
 		),
 	}
@@ -82,6 +82,77 @@ def MakeStateButton(name, y):
 		"default_image": "d:/ymir work/ui/public/small_button_01.sub",
 		"over_image": "d:/ymir work/ui/public/small_button_02.sub",
 		"down_image": "d:/ymir work/ui/public/small_button_03.sub",
+	}
+
+def MakeLevelFilterButton():
+	return {
+		"name": "level_filter_button",
+		"type": "button",
+		"x": 135,
+		"y": 23,
+		"width": 24,
+		"height": 18,
+		"text": "v",
+		"default_image": "d:/ymir work/ui/public/small_button_01.sub",
+		"over_image": "d:/ymir work/ui/public/small_button_02.sub",
+		"down_image": "d:/ymir work/ui/public/small_button_03.sub",
+	}
+
+def MakeFocusRangeButton():
+	return {
+		"name": "focus_range_button",
+		"type": "button",
+		"x": 135,
+		"y": 43,
+		"width": 24,
+		"height": 18,
+		"text": "v",
+		"default_image": "d:/ymir work/ui/public/small_button_01.sub",
+		"over_image": "d:/ymir work/ui/public/small_button_02.sub",
+		"down_image": "d:/ymir work/ui/public/small_button_03.sub",
+	}
+
+def MakeFocusRangePanel():
+	return {
+		"name": "focus_range_panel",
+		"type": "thinboard_circle",
+		"x": 4,
+		"y": 20,
+		"width": 221,
+		"height": 108,
+		"children": (
+			{"name": "focus_range_title", "type": "text", "x": 8, "y": 5, "text": "Alcance de foco"},
+			{"name": "focus_range_close", "type": "button", "x": 180, "y": 3, "width": 22, "height": 18, "text": "x", "default_image": "d:/ymir work/ui/public/small_button_01.sub", "over_image": "d:/ymir work/ui/public/small_button_02.sub", "down_image": "d:/ymir work/ui/public/small_button_03.sub"},
+			{"name": "focus_range_label", "type": "text", "x": 12, "y": 38, "width": 82, "height": 14, "text": "Raio de busca"},
+			{"name": "focus_range_value", "type": "text", "x": 94, "y": 38, "width": 48, "height": 14, "text": "30 m", "horizontal_align": "center"},
+			{"name": "focus_range_decrease", "type": "button", "x": 151, "y": 34, "width": 22, "height": 20, "text": "-", "default_image": "d:/ymir work/ui/public/small_button_01.sub", "over_image": "d:/ymir work/ui/public/small_button_02.sub", "down_image": "d:/ymir work/ui/public/small_button_03.sub"},
+			{"name": "focus_range_increase", "type": "button", "x": 176, "y": 34, "width": 22, "height": 20, "text": "+", "default_image": "d:/ymir work/ui/public/small_button_01.sub", "over_image": "d:/ymir work/ui/public/small_button_02.sub", "down_image": "d:/ymir work/ui/public/small_button_03.sub"},
+			{"name": "focus_range_hint", "type": "text", "x": 12, "y": 73, "width": 195, "height": 14, "text": "Alcance de 3 a 30 metros"},
+		),
+	}
+
+def MakeLevelFilterPanel():
+	return {
+		"name": "level_filter_panel",
+		"type": "thinboard_circle",
+		"x": 4,
+		"y": 20,
+		"width": 221,
+		"height": 108,
+		"children": (
+			{"name": "level_filter_title", "type": "text", "x": 8, "y": 5, "text": "Filtros de ataque"},
+			{"name": "level_filter_close", "type": "button", "x": 180, "y": 3, "width": 22, "height": 18, "text": "x", "default_image": "d:/ymir work/ui/public/small_button_01.sub", "over_image": "d:/ymir work/ui/public/small_button_02.sub", "down_image": "d:/ymir work/ui/public/small_button_03.sub"},
+			{"name": "level_below_label", "type": "text", "x": 12, "y": 30, "width": 70, "height": 14, "text": "Mínimo"},
+			{"name": "level_below_value", "type": "text", "x": 82, "y": 30, "width": 36, "height": 14, "text": "-15", "horizontal_align": "center"},
+			{"name": "level_below_decrease", "type": "button", "x": 102, "y": 27, "width": 22, "height": 18, "text": "-", "default_image": "d:/ymir work/ui/public/small_button_01.sub", "over_image": "d:/ymir work/ui/public/small_button_02.sub", "down_image": "d:/ymir work/ui/public/small_button_03.sub"},
+			{"name": "level_below_increase", "type": "button", "x": 147, "y": 27, "width": 22, "height": 18, "text": "+", "default_image": "d:/ymir work/ui/public/small_button_01.sub", "over_image": "d:/ymir work/ui/public/small_button_02.sub", "down_image": "d:/ymir work/ui/public/small_button_03.sub"},
+			{"name": "level_above_label", "type": "text", "x": 12, "y": 57, "width": 70, "height": 14, "text": "Máximo"},
+			{"name": "level_above_value", "type": "text", "x": 82, "y": 57, "width": 36, "height": 14, "text": "+15", "horizontal_align": "center"},
+			{"name": "level_above_decrease", "type": "button", "x": 102, "y": 54, "width": 22, "height": 18, "text": "-", "default_image": "d:/ymir work/ui/public/small_button_01.sub", "over_image": "d:/ymir work/ui/public/small_button_02.sub", "down_image": "d:/ymir work/ui/public/small_button_03.sub"},
+			{"name": "level_above_increase", "type": "button", "x": 147, "y": 54, "width": 22, "height": 18, "text": "+", "default_image": "d:/ymir work/ui/public/small_button_01.sub", "over_image": "d:/ymir work/ui/public/small_button_02.sub", "down_image": "d:/ymir work/ui/public/small_button_03.sub"},
+			{"name": "metins_only_label", "type": "text", "x": 12, "y": 82, "width": 130, "height": 14, "text": "Somente Metins"},
+			{"name": "metins_only_state", "type": "button", "x": 151, "y": 79, "width": 54, "height": 18, "text": "Off", "default_image": "d:/ymir work/ui/public/small_button_01.sub", "over_image": "d:/ymir work/ui/public/small_button_02.sub", "down_image": "d:/ymir work/ui/public/small_button_03.sub"},
+		),
 	}
 
 window = {
@@ -123,7 +194,7 @@ window = {
 						},
 					) + MakeValueFields("skill", 55, "0"),
 				},
-			},
+			),
 		},
 		{
 			"name": "potions_panel",
@@ -157,14 +228,18 @@ window = {
 				{"name": "settings_title", "type": "text", "x": 8, "y": 5, "text": "Configurações"},
 				MakeSettingRow("attack", "Atacar", 23),
 				MakeStateButton("attack", 23),
+				MakeLevelFilterButton(),
 				MakeSettingRow("focus", "Focus", 43),
 				MakeStateButton("focus", 43),
+				MakeFocusRangeButton(),
 				MakeSettingRow("potions", "Poções", 63),
 				MakeStateButton("potions", 63),
 				MakeSettingRow("skills", "Habilidades", 83),
 				MakeStateButton("skills", 83),
 				MakeSettingRow("resurrection", "Reviver", 103),
 				MakeStateButton("resurrection", 103),
+				MakeLevelFilterPanel(),
+				MakeFocusRangePanel(),
 			),
 		},
 		{

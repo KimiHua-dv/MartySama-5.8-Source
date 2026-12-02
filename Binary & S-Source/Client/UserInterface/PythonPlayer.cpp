@@ -2255,6 +2255,10 @@ void CPythonPlayer::Clear()
 CPythonPlayer::CPythonPlayer(void)
 {
 	SetMovableGroundDistance(40.0f);
+	//auto_hunt: default Focus preview is off at the standard 30-meter radius.
+	m_bAutoHuntFocusEnabled = false;
+	m_dwAutoHuntFocusRangeMeters = 30;
+	m_dwAutoHuntFocusPreviewEndTime = 0;
 
 #ifdef ENABLE_METIN_QUEUE
 	m_bMetinProximityMode = false;
@@ -2304,6 +2308,40 @@ CPythonPlayer::CPythonPlayer(void)
 	m_iLastAlarmTime = 0;
 
 	Clear();
+}
+
+//auto_hunt: update the Focus ring visibility, radius, and preview timer.
+void CPythonPlayer::SetAutoHuntFocus(bool enabled, DWORD rangeMeters)
+{
+	const bool changed = enabled != m_bAutoHuntFocusEnabled ||
+		rangeMeters != m_dwAutoHuntFocusRangeMeters;
+	m_bAutoHuntFocusEnabled = enabled;
+	if (rangeMeters < 3)
+		rangeMeters = 3;
+	else if (rangeMeters > 30)
+		rangeMeters = 30;
+	m_dwAutoHuntFocusRangeMeters = rangeMeters;
+	if (changed)
+		m_dwAutoHuntFocusPreviewEndTime =
+			CTimer::Instance().GetCurrentMillisecond() + 3000;
+}
+
+bool CPythonPlayer::IsAutoHuntFocusVisible() const
+{
+	return m_bAutoHuntFocusEnabled ||
+		CTimer::Instance().GetCurrentMillisecond() <
+		m_dwAutoHuntFocusPreviewEndTime;
+}
+
+DWORD CPythonPlayer::GetAutoHuntFocusRangeMeters() const
+{
+	return m_dwAutoHuntFocusRangeMeters;
+}
+
+float CPythonPlayer::GetAutoHuntFocusPulseAlpha() const
+{
+	const float pulse = sinf(CTimer::Instance().GetCurrentMillisecond() * 0.006f);
+	return 0.25f + 0.55f * (0.5f + 0.5f * pulse);
 }
 
 CPythonPlayer::~CPythonPlayer(void)

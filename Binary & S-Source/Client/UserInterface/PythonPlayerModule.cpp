@@ -749,6 +749,21 @@ PyObject * playerClearSkillDict(PyObject * poSelf, PyObject * poArgs)
 	return Py_BuildNone();
 }
 
+//auto_hunt: expose Focus visibility and range to root/uiAutoHunt.py.
+PyObject* playerSetAutoHuntFocus(PyObject* poSelf, PyObject* poArgs)
+{
+	int enabled;
+	int rangeMeters;
+	if (!PyTuple_GetInteger(poArgs, 0, &enabled) ||
+		!PyTuple_GetInteger(poArgs, 1, &rangeMeters))
+		return Py_BadArgument();
+
+	//auto_hunt: relay Focus range and visibility from the Python window.
+	CPythonPlayer::Instance().SetAutoHuntFocus(enabled != 0,
+		static_cast<DWORD>(MAX(0, rangeMeters)));
+	Py_RETURN_NONE;
+}
+
 #ifdef ENABLE_METIN_QUEUE
 PyObject* playerStartMetinProximity(PyObject* poSelf, PyObject* poArgs)
 {
@@ -2623,6 +2638,7 @@ void initPlayer()
 		//{ "GetAura",					playerGetAura,						METH_VARARGS },
 #endif
 		{ "GetItemSlotIndex",			playerGetItemSlotIndex,				METH_VARARGS }, //ENABLE_PREMIUM_PRIVATE_SHOP
+		{ "SetAutoHuntFocus", playerSetAutoHuntFocus, METH_VARARGS },
 #ifdef ENABLE_METIN_QUEUE
 		{ "StartMetinProximity", playerStartMetinProximity,					METH_VARARGS },
 		{ "StopMetinProximity", playerStopMetinProximity,					METH_VARARGS },

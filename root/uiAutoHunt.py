@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Auto Hunt window and skill configuration.
+#auto_hunt: Auto Hunt window, target filters, skills, items, and Focus controls.
 import ui
 import mouseModule
 import player
@@ -20,6 +20,10 @@ class Window(ui.ScriptWindow):
 		self.isActive = False
 		self.skillsEnabled = False
 		self.potionsEnabled = False
+		self.attackFilterEnabled = False
+		self.metinsOnly = False
+		self.focusEnabled = False
+		self.focusRangeMeters = 30
 		self.skillDict = {}
 		self.skillCooldowns = {}
 		self.potionDict = {}
@@ -45,6 +49,18 @@ class Window(ui.ScriptWindow):
 		self.stopButton = self.GetChild("stop_button")
 		self.skillsStateButton = self.GetChild("skills_state")
 		self.potionsStateButton = self.GetChild("potions_state")
+		self.attackStateButton = self.GetChild("attack_state")
+		self.levelFilterButton = self.GetChild("level_filter_button")
+		self.levelFilterPanel = self.GetChild("level_filter_panel")
+		self.levelBelowValue = self.GetChild("level_below_value")
+		self.levelAboveValue = self.GetChild("level_above_value")
+		self.metinsOnlyStateButton = self.GetChild("metins_only_state")
+		self.focusStateButton = self.GetChild("focus_state")
+		self.focusRangeButton = self.GetChild("focus_range_button")
+		self.focusRangePanel = self.GetChild("focus_range_panel")
+		self.focusRangeValue = self.GetChild("focus_range_value")
+		self.minLevelOffset = -15
+		self.maxLevelOffset = 15
 
 		self.board.SetCloseEvent(ui.__mem_func__(self.Close))
 		self.skillSlots.SetSelectEmptySlotEvent(
@@ -71,6 +87,35 @@ class Window(ui.ScriptWindow):
 		self.stopButton.SetEvent(ui.__mem_func__(self.Stop))
 		self.skillsStateButton.SetEvent(ui.__mem_func__(self.ToggleSkills))
 		self.potionsStateButton.SetEvent(ui.__mem_func__(self.TogglePotions))
+		self.attackStateButton.SetEvent(ui.__mem_func__(self.ToggleAttackFilter))
+		self.attackStateButton.SetText("Off")
+		self.levelFilterButton.SetEvent(ui.__mem_func__(self.ToggleLevelFilter))
+		self.GetChild("level_filter_close").SetEvent(
+			ui.__mem_func__(self.ToggleLevelFilter))
+		self.GetChild("level_below_decrease").SetEvent(
+			ui.__mem_func__(self.ChangeMinLevelOffset), -5)
+		self.GetChild("level_below_increase").SetEvent(
+			ui.__mem_func__(self.ChangeMinLevelOffset), 5)
+		self.GetChild("level_above_decrease").SetEvent(
+			ui.__mem_func__(self.ChangeMaxLevelOffset), -5)
+		self.GetChild("level_above_increase").SetEvent(
+			ui.__mem_func__(self.ChangeMaxLevelOffset), 5)
+		self.metinsOnlyStateButton.SetEvent(
+			ui.__mem_func__(self.ToggleMetinsOnly))
+		self.metinsOnlyStateButton.SetText("Off")
+		self.focusStateButton.SetEvent(ui.__mem_func__(self.ToggleFocus))
+		self.focusStateButton.SetText("Off")
+		self.focusRangeButton.SetEvent(ui.__mem_func__(self.ToggleFocusRangePanel))
+		self.GetChild("focus_range_close").SetEvent(
+			ui.__mem_func__(self.ToggleFocusRangePanel))
+		self.GetChild("focus_range_decrease").SetEvent(
+			ui.__mem_func__(self.ChangeFocusRange), -1)
+		self.GetChild("focus_range_increase").SetEvent(
+			ui.__mem_func__(self.ChangeFocusRange), 1)
+		self.levelFilterPanel.Hide()
+		self.focusRangePanel.Hide()
+		self.RefreshLevelFilter()
+		self.RefreshFocusRange()
 		self.RefreshSkills()
 		self.RefreshPotions()
 
@@ -86,6 +131,12 @@ class Window(ui.ScriptWindow):
 		self.stopButton = None
 		self.skillsStateButton = None
 		self.potionsStateButton = None
+		self.attackStateButton = None
+		self.metinsOnlyStateButton = None
+		self.focusStateButton = None
+		self.focusRangeButton = None
+		self.focusRangePanel = None
+		self.focusRangeValue = None
 		self.skillDict = {}
 		self.skillCooldowns = {}
 		self.potionDict = {}
@@ -96,6 +147,8 @@ class Window(ui.ScriptWindow):
 
 	def SetStatus(self, status):
 		self.isActive = bool(int(status))
+		player.SetAutoHuntFocus(self.isActive and self.focusEnabled,
+			self.focusRangeMeters)
 
 	def ToggleSkills(self):
 		if self.isActive:
@@ -116,6 +169,85 @@ class Window(ui.ScriptWindow):
 		self.potionsEnabled = not self.potionsEnabled
 		self.potionsStateButton.SetText(
 			"On" if self.potionsEnabled else "Off")
+
+	def ToggleAttackFilter(self):
+		if self.isActive:
+			chat.AppendChat(chat.CHAT_TYPE_INFO,
+				"Pare o Auto Hunt antes de alterar o filtro de ataque.")
+			return
+
+		self.attackFilterEnabled = not self.attackFilterEnabled
+		self.attackStateButton.SetText(
+			"On" if self.attackFilterEnabled else "Off")
+
+	def ToggleMetinsOnly(self):
+		if self.isActive:
+			chat.AppendChat(chat.CHAT_TYPE_INFO,
+				"Pare o Auto Hunt antes de alterar os alvos.")
+			return
+
+		self.metinsOnly = not self.metinsOnly
+		self.metinsOnlyStateButton.SetText(
+			"On" if self.metinsOnly else "Off")
+
+	def ToggleLevelFilter(self):
+		if self.levelFilterPanel.IsShow():
+			self.levelFilterPanel.Hide()
+		else:
+			self.focusRangePanel.Hide()
+			self.RefreshLevelFilter()
+			self.levelFilterPanel.Show()
+			self.levelFilterPanel.SetTop()
+
+	def ToggleFocusRangePanel(self):
+		if self.focusRangePanel.IsShow():
+			self.focusRangePanel.Hide()
+		else:
+			self.levelFilterPanel.Hide()
+			self.RefreshFocusRange()
+			self.focusRangePanel.Show()
+			self.focusRangePanel.SetTop()
+
+	def ToggleFocus(self):
+		if self.isActive:
+			chat.AppendChat(chat.CHAT_TYPE_INFO,
+				"Pare o Auto Hunt antes de alterar o foco.")
+			return
+		self.focusEnabled = not self.focusEnabled
+		self.focusStateButton.SetText("On" if self.focusEnabled else "Off")
+		player.SetAutoHuntFocus(self.focusEnabled, self.focusRangeMeters)
+
+	def RefreshFocusRange(self):
+		self.focusRangeValue.SetText("%d m" % self.focusRangeMeters)
+
+	def ChangeFocusRange(self, delta):
+		if self.isActive:
+			chat.AppendChat(chat.CHAT_TYPE_INFO,
+				"Pare o Auto Hunt antes de alterar o alcance.")
+			return
+		self.focusRangeMeters = max(3, min(30, self.focusRangeMeters + delta))
+		self.RefreshFocusRange()
+		player.SetAutoHuntFocus(self.focusEnabled, self.focusRangeMeters)
+
+	def RefreshLevelFilter(self):
+		self.levelBelowValue.SetText(str(self.minLevelOffset))
+		self.levelAboveValue.SetText("+%d" % self.maxLevelOffset)
+
+	def ChangeMinLevelOffset(self, delta):
+		if self.isActive:
+			chat.AppendChat(chat.CHAT_TYPE_INFO,
+				"Pare o Auto Hunt antes de alterar o filtro.")
+			return
+		self.minLevelOffset = max(-100, min(0, self.minLevelOffset + delta))
+		self.RefreshLevelFilter()
+
+	def ChangeMaxLevelOffset(self, delta):
+		if self.isActive:
+			chat.AppendChat(chat.CHAT_TYPE_INFO,
+				"Pare o Auto Hunt antes de alterar o filtro.")
+			return
+		self.maxLevelOffset = max(0, min(100, self.maxLevelOffset + delta))
+		self.RefreshLevelFilter()
 
 	def RefreshSkills(self):
 		if not self.skillSlots:
@@ -313,6 +445,12 @@ class Window(ui.ScriptWindow):
 		# afterward, before its next one-second processing pulse.
 		net.SendChatPacket("/auto_hunt start")
 		net.SendChatPacket("/auto_hunt clear")
+		net.SendChatPacket("/auto_hunt levels %d %d %d %d" %
+			(int(self.attackFilterEnabled), int(self.metinsOnly),
+			 self.minLevelOffset, self.maxLevelOffset))
+		net.SendChatPacket("/auto_hunt focus %d %d" %
+			(int(self.focusEnabled), self.focusRangeMeters))
+		player.SetAutoHuntFocus(self.focusEnabled, self.focusRangeMeters)
 		if self.skillsEnabled:
 			for uiSlot in sorted(self.skillDict.keys()):
 				skillSlotNumber = self.skillDict[uiSlot]
@@ -328,6 +466,7 @@ class Window(ui.ScriptWindow):
 
 	def Stop(self):
 		net.SendChatPacket("/auto_hunt stop")
+		player.SetAutoHuntFocus(False, self.focusRangeMeters)
 
 	def OverInSkill(self, uiSlot):
 		if uiSlot not in self.skillDict:

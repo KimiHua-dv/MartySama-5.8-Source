@@ -416,6 +416,7 @@ bool CPythonNetworkStream::RecvSyncPositionPacket()
 	return true;
 }
 
+//auto_hunt: receive target selection and dispatch native skill/item actions.
 bool CPythonNetworkStream::RecvAutoHuntAttackPacket()
 {
 	TPacketGCAutoHuntAttack packet;

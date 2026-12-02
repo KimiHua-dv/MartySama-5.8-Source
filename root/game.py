@@ -329,6 +329,7 @@ class GameWindow(ui.ScriptWindow):
 		onPressKeyDict[app.DIK_F2]	= lambda : self.__PressQuickSlot(5)
 		onPressKeyDict[app.DIK_F3]	= lambda : self.__PressQuickSlot(6)
 		onPressKeyDict[app.DIK_F4]	= lambda : self.__PressQuickSlot(7)
+		#auto_hunt: F6 opens or closes the Auto Hunt window.
 		onPressKeyDict[app.DIK_F6]	= lambda : self.interface.ToggleAutoHunt()
 
 		onPressKeyDict[app.DIK_LALT]		= lambda : self.ShowName()
@@ -2005,6 +2006,7 @@ class GameWindow(ui.ScriptWindow):
 			
 			"EXP_LOCK" : self.RecvExpLock,
 			"AUTO_PICK" : self.RecvAutoPick,
+			#auto_hunt: receive server-side running/stopped status for the window.
 			"AutoHuntStatus" : self.interface.SetAutoHuntStatus,
 		}
 

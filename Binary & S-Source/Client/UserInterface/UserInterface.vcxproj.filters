@@ -163,6 +163,7 @@
     <ClInclude Include="PythonItemModule.h" />
     <ClInclude Include="CPythonRenderTargetModule.h" />
     <ClInclude Include="Festiv.h" />
+    <!-- auto_hunt: packet/action declarations shared with the server. -->
     <ClInclude Include="autohunt.h" />
   </ItemGroup>
   <ItemGroup>

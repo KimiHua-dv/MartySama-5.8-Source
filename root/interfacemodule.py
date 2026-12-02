@@ -131,6 +131,7 @@ class Interface(object):
 
 	################################
 	## Make Windows & Dialogs
+	#auto_hunt: create/toggle the window and synchronize active state from server.
 	def ToggleAutoHunt(self):
 		if self.wndAutoHunt is None:
 			self.wndAutoHunt = uiAutoHunt.Window()
@@ -529,6 +530,7 @@ class Interface(object):
 		
 		if self.wndFestival:
 			self.wndFestival.Destroy()
+		#auto_hunt: destroy the window during interface teardown.
 		if self.wndAutoHunt:
 			self.wndAutoHunt.Hide()
 			self.wndAutoHunt.Destroy()
@@ -683,6 +685,7 @@ class Interface(object):
 			del self.wndDragonSoulRefine
 		if self.wndFestival:
 			del self.wndFestival
+		#auto_hunt: release the Auto Hunt window reference.
 		if self.wndAutoHunt:
 			del self.wndAutoHunt
 		del self.dlgExchange

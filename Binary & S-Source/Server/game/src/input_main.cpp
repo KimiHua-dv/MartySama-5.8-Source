@@ -1902,16 +1902,7 @@ void CInputMain::Attack(LPCHARACTER ch, const BYTE header, const char* data)
 					case CHAR_TYPE_GOTO:
 						return;
 				}
-				
-				CAutoHunt* autoHunt = ch->GetAutoHunt();
 
-				if (autoHunt &&
-					autoHunt->IsRunning() &&
-					!autoHunt->CanAttackTarget(victim))
-				{
-					return;
-				}
-				
 				if (packMelee->bType > 0)
 				{
 					if (false == ch->CheckSkillHitCount(packMelee->bType, victim->GetVID()))
@@ -1919,6 +1910,11 @@ void CInputMain::Attack(LPCHARACTER ch, const BYTE header, const char* data)
 						return;
 					}
 				}
+
+				//auto_hunt: manual attacks temporarily take target priority.
+				CAutoHunt* autoHunt = ch->GetAutoHunt();
+				if (autoHunt && autoHunt->IsRunning())
+					autoHunt->SetManualTarget(victim);
 
 				ch->Attack(victim, packMelee->bType);
 			}

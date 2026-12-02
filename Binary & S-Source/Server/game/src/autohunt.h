@@ -1,6 +1,7 @@
 #ifndef __INC_METIN_II_AUTOHUNT_H__
 #define __INC_METIN_II_AUTOHUNT_H__
 
+//auto_hunt: server-side state, actions, and configuration interface.
 #include "char.h"
 #include "event.h"
 
@@ -48,12 +49,16 @@ class CAutoHunt
 		bool Start();
 		void Stop();
 		bool IsRunning() const;
+		bool RefreshSubscription();
 		bool HasActiveSubscription() const;
 		EAutoHuntState GetState() const;
-		bool CanAttackTarget(LPCHARACTER victim);
+		void SetManualTarget(LPCHARACTER victim);
 		void ClearConfiguration();
 		bool SetSkill(DWORD skillVnum);
 		bool SetItemSlot(WORD itemCell, BYTE autoHuntSlot);
+		bool SetTargetOptions(bool levelFilterEnabled, bool metinsOnly,
+			int minLevelOffset, int maxLevelOffset);
+		bool SetFocusRange(bool enabled, int rangeMeters);
 
 		int OnPulse();
 
@@ -62,6 +67,7 @@ class CAutoHunt
 		LPEVENT m_event;
 		EAutoHuntState m_state;
 		DWORD m_targetVID;
+		DWORD m_manualTargetVID;
 		DWORD m_skillVnums[12];
 		DWORD m_skillCooldowns[12];
 		DWORD m_skillNextUseTimes[12];
@@ -70,6 +76,12 @@ class CAutoHunt
 		WORD m_itemCells[12];
 		bool m_itemUsed[12];
 		DWORD m_dwNextActionTime;
+		bool m_levelFilterEnabled;
+		bool m_metinsOnly;
+		bool m_focusEnabled;
+		int m_focusRangeMeters;
+		int m_minLevelOffset;
+		int m_maxLevelOffset;
 };
 
 #endif

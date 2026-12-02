@@ -276,6 +276,11 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 		void	NEW_ClearSkillData(bool bAll = false);
 
 		void	Update();
+		//auto_hunt: client-side Focus indicator state and rendering values.
+		void	SetAutoHuntFocus(bool enabled, DWORD rangeMeters);
+		bool	IsAutoHuntFocusVisible() const;
+		DWORD	GetAutoHuntFocusRangeMeters() const;
+		float	GetAutoHuntFocusPulseAlpha() const;
 
 		// Play Time
 		DWORD	GetPlayTime();
@@ -653,6 +658,10 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 
 		// Attack
 		DWORD					m_dwAutoAttackTargetVID;
+		//auto_hunt: configured Focus range and short preview timer.
+		bool					m_bAutoHuntFocusEnabled;
+		DWORD				m_dwAutoHuntFocusRangeMeters;
+		DWORD			m_dwAutoHuntFocusPreviewEndTime;
 
 #ifdef ENABLE_METIN_QUEUE
 		std::deque<DWORD> m_metinQueue;
