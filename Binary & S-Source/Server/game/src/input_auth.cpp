@@ -147,7 +147,8 @@ void CInputAuth::Login(LPDESC d, const char * c_pData)
 #ifdef __PREMIUM_PRIVATE_SHOP__
 				"UNIX_TIMESTAMP(premium_privateshop_expire),"
 #endif
-				"UNIX_TIMESTAMP(create_time)"
+				"UNIX_TIMESTAMP(create_time),"
+				"UNIX_TIMESTAMP(premium)"
 				" FROM account WHERE login='%s'",
 
 				szPasswd, szLogin);
@@ -170,7 +171,8 @@ void CInputAuth::Login(LPDESC d, const char * c_pData)
 #ifdef __PREMIUM_PRIVATE_SHOP__
 				"UNIX_TIMESTAMP(premium_privateshop_expire),"
 #endif
-				"UNIX_TIMESTAMP(create_time)"
+				"UNIX_TIMESTAMP(create_time),"
+				"UNIX_TIMESTAMP(premium)"
 				" FROM account WHERE login='%s'", szPasswd, szLogin);
 #else
 		// @fixme138 1. PASSWORD('%s') -> %s 2. szPasswd wrapped inside mysql_hash_password(%s).c_str()
@@ -183,7 +185,8 @@ void CInputAuth::Login(LPDESC d, const char * c_pData)
 				"UNIX_TIMESTAMP(fish_mind_expire),"
 				"UNIX_TIMESTAMP(marriage_fast_expire),"
 				"UNIX_TIMESTAMP(money_drop_rate_expire),"
-				"UNIX_TIMESTAMP(create_time)"
+				"UNIX_TIMESTAMP(create_time),"
+				"UNIX_TIMESTAMP(premium)"
 				" FROM account WHERE login='%s'",
 				mysql_hash_password(szPasswd).c_str(), szLogin);
 #endif

@@ -661,15 +661,6 @@ void interpret_command(LPCHARACTER ch, const char * argument, size_t len)
 		return;
 	}
 
-#ifdef ENABLE_ANTI_CMD_FLOOD
-	if (ch && !PulseManager::Instance().IncreaseCount(ch->GetPlayerID(), ePulse::CommandRequest, std::chrono::milliseconds(500), 5))
-	{
-		if (test_server)
-			ch->ChatPacket(CHAT_TYPE_INFO, "Blocked Command %s", argument);
-		sys_log(0, "BLOCKED COMMAND: %s: %s", ch->GetName(), argument);
-		return;
-	}
-#endif
 
 	char cmd[128 + 1];
 	char new_line[256 + 1];
@@ -683,6 +674,19 @@ void interpret_command(LPCHARACTER ch, const char * argument, size_t len)
 
 	size_t cmdlen;
 	line = first_cmd(new_line, cmd, sizeof(cmd), &cmdlen);
+
+#ifdef ENABLE_ANTI_CMD_FLOOD
+	// Auto Hunt sends its configuration as a short burst of commands. Keep
+	// those commands out of the general chat-command flood counter.
+	if (strcmp(cmd, "auto_hunt") != 0 &&
+		!PulseManager::Instance().IncreaseCount(ch->GetPlayerID(), ePulse::CommandRequest, std::chrono::milliseconds(500), 5))
+	{
+		if (test_server)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Blocked Command %s", argument);
+		sys_log(0, "BLOCKED COMMAND: %s: %s", ch->GetName(), argument);
+		return;
+	}
+#endif
 
 	for (icmd = 1; *cmd_info[icmd].command != '\n'; ++icmd)
 	{

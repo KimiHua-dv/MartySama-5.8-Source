@@ -1945,6 +1945,7 @@ void CClientManager::QUERY_AUTH_LOGIN(CPeer * pkPeer, DWORD dwHandle, TPacketGDA
 		TAccountTable & r = pkLD->GetAccountRef();
 
 		r.id = p->dwID;
+		r.dwAutoHuntPremiumExpire = p->dwAutoHuntPremiumExpire;
 		trim_and_lower(p->szLogin, r.login, sizeof(r.login));
 		strlcpy(r.social_id, p->szSocialID, sizeof(r.social_id));
 		strlcpy(r.passwd, "TEMP", sizeof(r.passwd));

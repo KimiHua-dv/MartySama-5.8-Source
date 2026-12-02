@@ -48,11 +48,12 @@ class CAutoHunt
 		bool Start();
 		void Stop();
 		bool IsRunning() const;
+		bool HasActiveSubscription() const;
 		EAutoHuntState GetState() const;
 		bool CanAttackTarget(LPCHARACTER victim);
 		void ClearConfiguration();
 		bool SetSkill(DWORD skillVnum);
-		bool SetItemSlot(WORD itemCell);
+		bool SetItemSlot(WORD itemCell, BYTE autoHuntSlot);
 
 		int OnPulse();
 
@@ -61,10 +62,13 @@ class CAutoHunt
 		LPEVENT m_event;
 		EAutoHuntState m_state;
 		DWORD m_targetVID;
-		DWORD m_skillVnums[6];
+		DWORD m_skillVnums[12];
+		DWORD m_skillCooldowns[12];
+		DWORD m_skillNextUseTimes[12];
 		BYTE m_skillCount;
 		BYTE m_nextSkillIndex;
-		WORD m_itemCell;
+		WORD m_itemCells[12];
+		bool m_itemUsed[12];
 		DWORD m_dwNextActionTime;
 };
 

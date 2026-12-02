@@ -143,9 +143,8 @@ O **servidor** decide alvos, movimentação, combate, habilidades e uso de itens
 ### Status (atualizado em 30/11/2026)
 
 - Conforme teste relatado pelo usuário, estão concluídos: seleção do mob mais próximo, perseguição e ataques nativos com colisão/combo.
-- Implementação local atual: pacote de ação Auto Hunt, até seis skills ofensivas configuráveis, slot de poção comum HP/SP e janela V2 adaptada em `root/uiAutoHunt.py`.
-- Scripts reais do cliente estão em `root/`: `interfacemodule.py` contém criação/estado/limpeza da janela; `game.py` liga F6 e o callback AutoHuntStatus. F5 segue reservado ao Festival. Compilação e teste ainda pendentes. O layout é programático e não usa `uiscript/`.
-- Próximo passo: empacotar os arquivos de `root/`, compilar cliente/servidor e testar a interface e as ações.
+- Implementação local atual: painel oficial adaptado em `uiscript/autohunt.py`; `root/uiAutoHunt.py` liga arraste, ícones e toggle das skills. Servidor aceita até doze skills ofensivas pelo caminho nativo do pacote de skill. Poções seguem visuais/pendentes.
+- Scripts reais do cliente estão em `root/`: `interfacemodule.py` liga janela/estado; `game.py` liga F6 e callback; F5 continua no Festival. Build e teste ainda pendentes.
 
 ### Decisões firmes
 
@@ -155,7 +154,7 @@ O **servidor** decide alvos, movimentação, combate, habilidades e uso de itens
 - Usar mecanismos nativos: `Attack()`, `UseSkill()`, `UseItem(TItemPos(INVENTORY, slot))`, `Goto()` + `SendMovePacket()`. Não decrementar itens diretamente nem duplicar cooldown.
 - **Não criar segundo sistema de auto poção HP/SP**: já existe (`AFFECT_AUTO_HP_RECOVERY = 534`, `AFFECT_AUTO_SP_RECOVERY = 535` em `affect.h`; `AutoRecoveryItemProcess()` em `char_item.cpp`).
 - Pacote AutoHunt V2 (`otomatikavv2.zip`): aproveitar **somente** a interface visual (`root/uiautohunt.py`) e os recursos gráficos. **Não** aproveitar controlador, busca de alvos, movimentação, combate nem temporizadores client-side. **Não** importar affects 830/831.
-- Interface V2 adaptada: seis slots para skills ofensivas e slot de item arrastado do inventário; não importar VNUMs fixos, alcance/farm client-side ou auto-login.
+- Interface oficial adaptada: grade 2x6 de skills; servidor aceita até doze skills ofensivas aprendidas. Poções ainda não conectadas. Não importar VNUMs fixos, alcance/farm client-side ou auto-login.
 - Movimento manual do jogador cancela ou suspende o Auto Hunt.
 - Área de caça relativa à posição inicial e ao mapa.
 - Estados propostos (novos): `STOPPED`, `SEARCHING`, `MOVING`, `ATTACKING`, `USING_SKILL`, `RETURNING`, `PAUSED`.
@@ -189,9 +188,9 @@ O **servidor** decide alvos, movimentação, combate, habilidades e uso de itens
 ### Etapas de implementação
 
 1. **Concluídas conforme teste do usuário:** fundação, busca do mob mais próximo, perseguição e ataque nativo com combo/colisão.
-2. **Implementadas localmente, pendentes de build:** pacote de ações, seis skills ofensivas configuráveis e uma poção comum de HP.
-3. **Integrado localmente:** `root/uiAutoHunt.py`, `root/auto_hunt/`, `root/interfacemodule.py` e `root/game.py`; falta empacotar assets e testar.
-4. **Próximas:** compilar cliente/servidor; testar estados e ações; então adicionar buffs e outros itens com validação server-side.
+2. **Implementadas localmente, pendentes de build:** pacote de ações, até doze skills ofensivas configuráveis e uma poção comum HP/SP.
+3. **Interface em validação:** UIScript oficial adaptado; base visual dos slots e arraste de skills ligados, falta validar no client.
+4. **Próximas:** testar skills em combate; depois ligar slots/thresholds de poção e as demais opções.
 5. **Em espera:** habilidades à distância, navegação A* e teste de carga, cada qual após necessidade confirmada nos mapas/armas usados.
 
 ### Riscos (não esquecer)
@@ -200,11 +199,11 @@ O **servidor** decide alvos, movimentação, combate, habilidades e uso de itens
 
 ### Testes (por categoria)
 
-Interface (F6 abre/fecha, arrastar skill, arrastar poção comum, reset, iniciar/parar e estado enviado pelo servidor; F5 continua Festival); skills (seis slots, skill não aprendida, skill de outra classe, combo, cooldown e custo); poção (slot válido, item inválido, HP acima/abaixo de 50%, auto recuperação nativa sem duplicação); combate (alvo mais próximo, morte/despawn, alvo bloqueado, ataques e skills no alcance); ciclo de vida (stop, morte, stun, warp, troca de mapa e desconexão).
+Interface (F6 abre/fecha, slots visíveis, drag de skill, toggle Habilidades, iniciar/parar; F5 continua Festival); skills (12 ofensivas, rejeição de não ofensiva, custo/cooldown e uso em alcance); depois poções, thresholds, demais opções e ciclo de vida.
 
 ### Instrução de início
 
-Ao continuar o Auto Hunt, não recomece pela fundação. Use o estado atual em `MEMORIA_PROJETO.md`; a janela já está integrada nos scripts do `root/`, F6 abre/fecha e F5 segue reservado ao Festival. Próximo passo: empacotar e testar no cliente. Não deduza que uma alteração não foi aplicada se o usuário já informou que a testou.
+Ao continuar o Auto Hunt, não recomece pela fundação. Use o estado atual em `MEMORIA_PROJETO.md`; valide a base visual dos slots e teste a seleção/uso das skills. Depois conecte poções e demais opções. Não deduza que uma alteração não foi aplicada se o usuário já informou que a testou.
 
 ---
 

@@ -961,6 +961,7 @@ void initItem()
 	PyModule_AddIntConstant(poModule, "USE_CREATE_STONE",			CItemData::USE_CREATE_STONE);
 	PyModule_AddIntConstant(poModule, "USE_SPECIAL",				CItemData::USE_SPECIAL);
 	PyModule_AddIntConstant(poModule, "USE_POTION_NODELAY",			CItemData::USE_POTION_NODELAY);
+	PyModule_AddIntConstant(poModule, "USE_POTION_CONTINUE",			CItemData::USE_POTION_CONTINUE);
 	PyModule_AddIntConstant(poModule, "USE_CLEAR",					CItemData::USE_CLEAR);
 	PyModule_AddIntConstant(poModule, "USE_INVISIBILITY",			CItemData::USE_INVISIBILITY);
 	PyModule_AddIntConstant(poModule, "USE_DETACHMENT",				CItemData::USE_DETACHMENT);

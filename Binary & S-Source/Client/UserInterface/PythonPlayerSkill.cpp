@@ -162,6 +162,22 @@ void CPythonPlayer::ClickSkillSlot(DWORD dwSlotIndex)
 	}
 }
 
+bool CPythonPlayer::UseAutoHuntSkill(DWORD dwSkillVnum)
+{
+	DWORD dwSlotIndex = 0;
+	if (!GetSkillSlotIndex(dwSkillVnum, &dwSlotIndex))
+		return false;
+
+	if (dwSlotIndex >= SKILL_MAX_NUM ||
+		GetSkillIndex(dwSlotIndex) != static_cast<int>(dwSkillVnum))
+		return false;
+	if (IsSkillActive(dwSlotIndex))
+		return false;
+
+	// Reuse the regular client path for local cooldown checks, motion and packet.
+	return __UseSkill(dwSlotIndex);
+}
+
 bool CPythonPlayer::__CheckSkillUsable(DWORD dwSlotIndex)
 {
 	CInstanceBase * pkInstMain = NEW_GetMainActorPtr();

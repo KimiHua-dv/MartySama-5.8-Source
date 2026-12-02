@@ -12,6 +12,7 @@
 #include "skill.h"
 #include "item.h"
 #include "unique_item.h"
+#include "blend_item.h"
 
 static const long AUTO_HUNT_SEARCH_RANGE = 3000;
 static const long AUTO_HUNT_ATTACK_RANGE = 300;
@@ -37,6 +38,109 @@ static bool IsNativeAutoRecoveryItem(DWORD vnum)
 			return true;
 	}
 	return false;
+}
+
+static bool IsAutoHuntItem(LPITEM item)
+{
+	if (!item || IsNativeAutoRecoveryItem(item->GetVnum()))
+		return false;
+	if (item->GetType() == ITEM_BLEND)
+		return Blend_Item_find(item->GetVnum()) &&
+			item->GetSocket(0) >= 0 && item->GetSocket(0) < MAX_APPLY_NUM;
+
+	if (item->GetType() == ITEM_USE)
+	{
+		switch (item->GetSubType())
+		{
+			case USE_POTION:
+			case USE_POTION_NODELAY:
+			case USE_POTION_CONTINUE:
+			case USE_ABILITY_UP:
+			case USE_AFFECT:
+			case USE_SPECIAL:
+				return true;
+		}
+	}
+	else if (item->GetType() == ITEM_UNIQUE)
+	{
+		return item->GetSubType() == USE_ABILITY_UP ||
+			item->GetSubType() == USE_SPECIAL;
+	}
+
+	return false;
+}
+
+static bool HasAutoHuntItemAffect(LPCHARACTER owner, LPITEM item)
+{
+	if (!owner || !item)
+		return false;
+	if (item->GetType() == ITEM_BLEND)
+	{
+		const long apply = item->GetSocket(0);
+		return apply >= 0 && apply < MAX_APPLY_NUM &&
+			(owner->FindAffect(AFFECT_BLEND,
+				aApplyInfo[apply].bPointType) != NULL ||
+			 owner->FindAffect(AFFECT_EXP_BONUS_EURO_FREE,
+				POINT_RESIST_MAGIC) != NULL);
+	}
+
+	const long apply = item->GetValue(0);
+	if (item->GetSubType() == USE_ABILITY_UP &&
+		apply >= 0 && apply < MAX_APPLY_NUM)
+	{
+		const DWORD affectType = item->GetType() == ITEM_UNIQUE
+			? AFFECT_UNIQUE_ABILITY : AFFECT_EXP_BONUS_EURO_FREE;
+		return owner->FindAffect(affectType,
+			aApplyInfo[apply].bPointType) != NULL;
+	}
+
+	if (item->GetSubType() == USE_AFFECT)
+	{
+		const long applyIndex = item->GetValue(1);
+		if (applyIndex >= 0 && applyIndex < MAX_APPLY_NUM)
+			return owner->FindAffect(item->GetValue(0),
+				aApplyInfo[applyIndex].bPointType) != NULL;
+	}
+
+	if (item->GetSubType() == USE_POTION_CONTINUE)
+	{
+		if (item->GetValue(0) != 0)
+			return owner->FindAffect(AFFECT_HP_RECOVER_CONTINUE) != NULL;
+		if (item->GetValue(1) != 0)
+			return owner->FindAffect(AFFECT_SP_RECOVER_CONTINUE) != NULL;
+	}
+
+	return false;
+}
+
+static bool NeedsAutoHuntItem(LPCHARACTER owner, LPITEM item, bool alreadyUsed)
+{
+	if (!owner || !item || alreadyUsed || HasAutoHuntItemAffect(owner, item))
+		return false;
+	if (item->GetType() == ITEM_BLEND)
+		return true;
+
+	if (item->GetType() == ITEM_USE &&
+		(item->GetSubType() == USE_POTION ||
+		 item->GetSubType() == USE_POTION_NODELAY))
+	{
+		return (item->GetValue(0) != 0 &&
+			owner->GetHP() * 100 <= owner->GetMaxHP() * 50) ||
+			(item->GetValue(1) != 0 &&
+			owner->GetSP() * 100 <= owner->GetMaxSP() * 50) ||
+			(item->GetSubType() == USE_POTION_NODELAY &&
+			 item->GetValue(3) != 0 &&
+			 owner->GetHP() * 100 <= owner->GetMaxHP() * 50) ||
+			(item->GetSubType() == USE_POTION_NODELAY &&
+			 item->GetValue(4) != 0 &&
+			 owner->GetSP() * 100 <= owner->GetMaxSP() * 50);
+	}
+
+	// Buffs and one-use survival items are only sent when their effect is absent.
+	return item->GetSubType() == USE_ABILITY_UP ||
+		item->GetSubType() == USE_AFFECT ||
+		item->GetSubType() == USE_POTION_CONTINUE ||
+		item->GetSubType() == USE_SPECIAL;
 }
 
 static void SendAutoHuntAction(LPCHARACTER owner, DWORD targetVID,
@@ -136,10 +240,14 @@ CAutoHunt::CAutoHunt(CHARACTER* owner)
 	  m_targetVID(0),
 	  m_skillCount(0),
 	  m_nextSkillIndex(0),
-	  m_itemCell(WORD(-1)),
 	  m_dwNextActionTime(0)
 {
 	memset(m_skillVnums, 0, sizeof(m_skillVnums));
+	memset(m_skillCooldowns, 0, sizeof(m_skillCooldowns));
+	memset(m_skillNextUseTimes, 0, sizeof(m_skillNextUseTimes));
+	for (BYTE i = 0; i < 12; ++i)
+		m_itemCells[i] = WORD(-1);
+	memset(m_itemUsed, 0, sizeof(m_itemUsed));
 	m_owner = owner;
 }
 
@@ -158,6 +266,9 @@ bool CAutoHunt::Start()
 
 	if (m_event)
 		return true;
+
+	memset(m_itemUsed, 0, sizeof(m_itemUsed));
+	m_dwNextActionTime = 0;
 
 	auto_hunt_event_info* info =
 		AllocEventInfo<auto_hunt_event_info>();
@@ -194,20 +305,26 @@ int CAutoHunt::OnPulse()
 	}
 
 	const DWORD now = get_dword_time();
-	LPITEM configuredItem = m_itemCell == WORD(-1)
-		? NULL : owner->GetItem(TItemPos(INVENTORY, m_itemCell));
-	const bool needConfiguredPotion = configuredItem &&
-		configuredItem->GetType() == ITEM_USE &&
-		configuredItem->GetSubType() == USE_POTION &&
-		!IsNativeAutoRecoveryItem(configuredItem->GetVnum()) &&
-		((configuredItem->GetValue(0) != 0 &&
-			owner->GetHP() * 100 <= owner->GetMaxHP() * 50) ||
-		 (configuredItem->GetValue(1) != 0 &&
-			owner->GetSP() * 100 <= owner->GetMaxSP() * 50));
-	if (needConfiguredPotion && now >= m_dwNextActionTime)
+	if (HasActiveSubscription() && now >= m_dwNextActionTime)
 	{
-		SendAutoHuntAction(owner, 0, AUTO_HUNT_ACTION_USE_ITEM, 0, m_itemCell);
-		m_dwNextActionTime = now + 5000;
+		for (BYTE i = 0; i < 12; ++i)
+		{
+			if (m_itemCells[i] == WORD(-1))
+				continue;
+
+			LPITEM configuredItem = owner->GetItem(
+				TItemPos(INVENTORY, m_itemCells[i]));
+			if (!IsAutoHuntItem(configuredItem) ||
+				!NeedsAutoHuntItem(owner, configuredItem, m_itemUsed[i]))
+				continue;
+
+			SendAutoHuntAction(owner, 0, AUTO_HUNT_ACTION_USE_ITEM,
+				0, m_itemCells[i]);
+			if (configuredItem->GetSubType() == USE_SPECIAL)
+				m_itemUsed[i] = true;
+			m_dwNextActionTime = now + 1000;
+			break;
+		}
 	}
 
 	LPCHARACTER target = NULL;
@@ -245,23 +362,36 @@ int CAutoHunt::OnPulse()
 		// Skills/items are dispatched through the client's normal packet path.
 		// The server remains authoritative: UseSkill/UseItem perform all native
 		// validation when the client returns the corresponding CG packet.
-		if (distance <= AUTO_HUNT_ATTACK_RANGE && now >= m_dwNextActionTime)
+		if (distance <= AUTO_HUNT_ATTACK_RANGE && m_skillCount)
 		{
-			if (m_skillCount)
+			for (BYTE tries = 0; tries < m_skillCount; ++tries)
 			{
-				for (BYTE tries = 0; tries < m_skillCount; ++tries)
-				{
-					const DWORD skillVnum = m_skillVnums[m_nextSkillIndex];
-					m_nextSkillIndex = (m_nextSkillIndex + 1) % m_skillCount;
-					if (!owner->CanUseSkill(skillVnum) ||
-						owner->GetSkillLevel(skillVnum) == 0)
-						continue;
+				const BYTE skillIndex = m_nextSkillIndex;
+				m_nextSkillIndex = (m_nextSkillIndex + 1) % m_skillCount;
+				const DWORD skillVnum = m_skillVnums[skillIndex];
 
-					SendAutoHuntAction(owner, m_targetVID,
-						AUTO_HUNT_ACTION_USE_SKILL, skillVnum);
-					m_dwNextActionTime = now + 2500;
-					break;
-				}
+				if (m_skillNextUseTimes[skillIndex] &&
+					now < m_skillNextUseTimes[skillIndex])
+					continue;
+
+				if (!owner->CanUseSkill(skillVnum) ||
+					owner->GetSkillLevel(skillVnum) == 0)
+					continue;
+
+				CSkillProto* skill = CSkillManager::instance().Get(skillVnum);
+				if (!skill)
+					continue;
+
+				// Toggle skills turn off when cast again. Keep an existing buff active.
+				if (IS_SET(skill->dwFlag, SKILL_FLAG_TOGGLE) &&
+					owner->FindAffect(skillVnum))
+					continue;
+
+				SendAutoHuntAction(owner, m_targetVID,
+					AUTO_HUNT_ACTION_USE_SKILL, skillVnum);
+				m_skillNextUseTimes[skillIndex] =
+					now + m_skillCooldowns[skillIndex];
+				break;
 			}
 		}
 	}
@@ -284,6 +414,14 @@ void CAutoHunt::Stop()
 bool CAutoHunt::IsRunning() const
 {
 	return m_event != NULL;
+}
+
+bool CAutoHunt::HasActiveSubscription() const
+{
+	LPCHARACTER owner = m_owner;
+	return owner && owner->GetDesc() &&
+		owner->GetDesc()->GetAccountTable().dwAutoHuntPremiumExpire >
+		static_cast<DWORD>(get_global_time());
 }
 
 EAutoHuntState CAutoHunt::GetState() const
@@ -323,7 +461,8 @@ bool CAutoHunt::SetSkill(DWORD skillVnum)
 		return false;
 
 	CSkillProto* skill = CSkillManager::instance().Get(skillVnum);
-	if (!skill || !IS_SET(skill->dwFlag, SKILL_FLAG_ATTACK))
+	if (!skill || (!IS_SET(skill->dwFlag, SKILL_FLAG_ATTACK) &&
+		!IS_SET(skill->dwFlag, SKILL_FLAG_TOGGLE)))
 		return false;
 
 	for (BYTE i = 0; i < m_skillCount; ++i)
@@ -335,7 +474,20 @@ bool CAutoHunt::SetSkill(DWORD skillVnum)
 	if (m_skillCount >= sizeof(m_skillVnums) / sizeof(m_skillVnums[0]))
 		return false;
 
-	m_skillVnums[m_skillCount++] = skillVnum;
+	const BYTE skillIndex = m_skillCount++;
+	m_skillVnums[skillIndex] = skillVnum;
+
+	const float skillPower = 1.0f * owner->GetSkillPower(skillVnum) *
+		skill->bMaxLevel / 100;
+	skill->kCooldownPoly.SetVar("k", skillPower);
+	const int baseCooldown = static_cast<int>(skill->kCooldownPoly.Eval());
+	const int calculatedCooldown = baseCooldown > 0
+		? owner->ComputeCooltime(baseCooldown * 1000)
+		: 0;
+	m_skillCooldowns[skillIndex] = calculatedCooldown > 0
+		? static_cast<DWORD>(calculatedCooldown)
+		: 1000;
+	m_skillNextUseTimes[skillIndex] = 0;
 	m_dwNextActionTime = 0;
 	return true;
 }
@@ -343,25 +495,29 @@ bool CAutoHunt::SetSkill(DWORD skillVnum)
 void CAutoHunt::ClearConfiguration()
 {
 	memset(m_skillVnums, 0, sizeof(m_skillVnums));
+	memset(m_skillCooldowns, 0, sizeof(m_skillCooldowns));
+	memset(m_skillNextUseTimes, 0, sizeof(m_skillNextUseTimes));
 	m_skillCount = 0;
 	m_nextSkillIndex = 0;
-	m_itemCell = WORD(-1);
+	for (BYTE i = 0; i < 12; ++i)
+		m_itemCells[i] = WORD(-1);
+	memset(m_itemUsed, 0, sizeof(m_itemUsed));
 	m_dwNextActionTime = 0;
 }
 
-bool CAutoHunt::SetItemSlot(WORD itemCell)
+bool CAutoHunt::SetItemSlot(WORD itemCell, BYTE autoHuntSlot)
 {
 	LPCHARACTER owner = m_owner;
-	if (!owner || !owner->IsPC() || itemCell >= INVENTORY_MAX_NUM)
+	if (!owner || !owner->IsPC() || autoHuntSlot >= 12 ||
+		itemCell >= INVENTORY_MAX_NUM || !HasActiveSubscription())
 		return false;
 
 	LPITEM item = owner->GetItem(TItemPos(INVENTORY, itemCell));
-	if (!item || item->GetType() != ITEM_USE ||
-		item->GetSubType() != USE_POTION ||
-		IsNativeAutoRecoveryItem(item->GetVnum()))
+	if (!IsAutoHuntItem(item))
 		return false;
 
-	m_itemCell = itemCell;
+	m_itemCells[autoHuntSlot] = itemCell;
+	m_itemUsed[autoHuntSlot] = false;
 	m_dwNextActionTime = 0;
 	return true;
 }

@@ -433,7 +433,7 @@ bool CPythonNetworkStream::RecvAutoHuntAttackPacket()
 	{
 		case AUTO_HUNT_ACTION_USE_SKILL:
 			if (packet.dwSkillVnum != 0)
-				SendUseSkillPacket(packet.dwSkillVnum, packet.dwTargetVID);
+				CPythonPlayer::Instance().UseAutoHuntSkill(packet.dwSkillVnum);
 			break;
 
 		case AUTO_HUNT_ACTION_USE_ITEM:

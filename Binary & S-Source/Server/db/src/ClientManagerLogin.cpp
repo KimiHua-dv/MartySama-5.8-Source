@@ -146,6 +146,7 @@ void CClientManager::QUERY_LOGIN_BY_KEY(CPeer * pkPeer, DWORD dwHandle, TPacketG
 	memset(pkTab, 0, sizeof(TAccountTable));
 
 	pkTab->id = r.id;
+	pkTab->dwAutoHuntPremiumExpire = r.dwAutoHuntPremiumExpire;
 	trim_and_lower(r.login, pkTab->login, sizeof(pkTab->login));
 	strlcpy(pkTab->passwd, r.passwd, sizeof(pkTab->passwd));
 	strlcpy(pkTab->social_id, r.social_id, sizeof(pkTab->social_id));

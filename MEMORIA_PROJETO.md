@@ -3,7 +3,7 @@
 Memória viva do projeto. A IA deve **ler este arquivo no início de cada sessão** e **atualizá-lo ao final**.
 Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no repositório.
 
-Última atualização: 2026-11-30
+Última atualização: 2026-12-01
 
 ---
 
@@ -23,10 +23,10 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 
 ### Auto Hunt 100% server-side — EM DESENVOLVIMENTO
 - Etapa de combate concluída conforme teste do usuário: alvo mais próximo, perseguição e ataques nativos com colisão/combo.
-- Implementado localmente: ações por pacote nativo, seleção de até seis skills ofensivas aprendidas e slot de poção comum HP/SP. A interface V2 adaptada usa preferências; busca e alvo seguem no servidor.
-- Scripts reais do cliente estão em `root/` (nomes `interfacemodule.py` e `game.py`); janela, atalho F6 e callback de status foram integrados nesses arquivos. A interface é criada em Python, sem layout em `uiscript/`.
+- Implementado localmente: ações por pacote nativo e UI de 249x485 no formato oficial. Grades 2x6 de skills e itens ligadas a arraste; o servidor usa até 12 skills e até 12 itens. Cura comum atua quando HP/SP <= 50%; buffs aguardam o affect correspondente; especiais são enviados uma vez por sessão. Itens exigem `account.premium` com expiração futura; blends consultam `AFFECT_BLEND` e os sockets do item.
+- Scripts reais do cliente estão em `root/` (nomes `interfacemodule.py` e `game.py`); janela, atalho F6 e callback de status foram integrados. O layout Auto Hunt fica em `uiscript/autohunt.py`.
 - Poções automáticas HP/SP continuam nos affects nativos 534/535 e em `AutoRecoveryItemProcess()`; não duplicar.
-- Compilação e teste da integração ainda pendentes. F5 permanece reservado ao Festival; Auto Hunt abre/fecha por F6. O log `Unknown window flag animate` não corresponde a uma flag encontrada nos arquivos `root/` ou `uiscript/` atuais; verificar se o cliente está usando estes arquivos ao empacotar.
+- Compilação e teste no client/servidor pendentes. F5 permanece reservado ao Festival; Auto Hunt abre/fecha por F6. Botões Habilidades e Poções controlam o envio das seleções. A coluna datetime `account.premium` valida o acesso aos itens Auto Hunt.
 
 ### Festival de Guildas — CONCLUÍDO ATÉ O MOMENTO
 - Pronto: distribuição de missões, hooks (Metin, monstro, PvP, coleta), progresso individual, expiração, pontuação coletiva, comando GM, `ProcessCycle()`, histórico, `FinalizeFestivalEvent()`, interface com mensagem de evento encerrado, banco para sequências e resgates em lote, cálculo de recompensas pendentes e sorteio persistente.
@@ -40,8 +40,8 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 
 ## 3. Pendências globais (ordem de prioridade)
 
-1. Aplicar a integração nos scripts root empacotados, compilar cliente/servidor e testar a janela, seis skills e poção HP/SP.
-2. Implementar buffs e mais opções de itens com validação server-side.
+1. Empacotar root/uiscript, compilar cliente/servidor e testar arraste, limite 50%, buffs, especiais, assinatura premium ativa/expirada, blends e as doze posições.
+2. Validar o VNUM e o tipo local do Medal of the Dragon; a source atual confirma as capas da coragem (70038, 70057 e 76007), mas não contém referência ao medal.
 3. Não importar busca, alvo, movimento, alcance ou timers do controlador V2.
 
 ## 4. Problemas conhecidos / armadilhas
@@ -50,7 +50,7 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 - `Goto()` não é pathfinding e não envia pacote sozinho; `Sync()` não verifica colisão no trajeto.
 - `Attack()` chama `IS_SPEED_HACK`: respeitar `GET_ATTACK_SPEED()` para evitar falso positivo.
 - `GetMobBattleType()` retorna melee para jogador: ataque à distância exige `FlyTarget()` + `Shoot(bType)` com `bType` confirmado no cliente.
-- (adicionar o que já deu errado e a causa)
+- A data `account.premium` é carregada no login e enviada no pacote interno DB→game; expiração é comparada com o relógio atual. Alterar/revogar premium antes da data carregada passa a valer após relog.
 
 ---
 
@@ -92,6 +92,29 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 - O layout é construído pelo próprio módulo Python; `uiscript/` não requer alteração. A integração ainda precisa ser empacotada e testada no client; compilação não realizada.
 
 ### 2026-11-30 — Auto Hunt (slots sem receber arraste)
-- Corrigido `root/uiAutoHunt.py`: o SlotWindow das skills agora tem dimensão explícita (6 slots x 35 por 32), necessária para receber eventos do mouse.
-- Poção usa o VNUM anexado ao cursor e mantém a célula de inventário para enviar a preferência. A interface informa seleção, tipo de arraste inválido ou necessidade de parar antes de editar.
-- Ainda não testado no cliente. Próximo teste: arrastar primeiro uma skill com Auto Hunt parado e depois uma poção de inventário; confirmar as mensagens e o ícone.
+- O slot de skills recebeu dimensão explícita e foram adicionadas mensagens de feedback. Em teste do usuário, porém, a skill não acionava ataque e a poção não era exibida; essas funções ficam suspensas enquanto a interface é refeita.
+- A tentativa de callback anterior foi substituída por uma etapa visual limpa baseada na UI oficial; reconectar arraste/configuração depois de validar visualmente o layout.
+
+### 2026-11-30 — Auto Hunt (layout baseado no oficial)
+- Pesquisada a página oficial da Wiki Gameforge e conferida a imagem da janela Auto-Hunt (249x485): grades de skills e poções em duas linhas de seis, valor sob cada slot, cinco opções e botões inferiores Save/Start/Stop.
+- Criado `uiscript/autohunt.py` nesse arranjo, com controles traduzidos para português; `root/uiAutoHunt.py` agora carrega esse layout pelo `PythonScriptLoader` do cliente.
+- Na etapa inicial, slots/opções/botões eram apenas visuais; a etapa seguinte começou a conectar skills e corrigir a base gráfica dos slots.
+
+### 2026-12-01 — Auto Hunt (slots e skills)
+- Causa dos slots invisíveis confirmada no `ui.PythonScriptLoader`: `type: slot` não desenha base sem a chave `image`; adicionada a imagem padrão `Slot_Base.sub` nas grades.
+- `root/uiAutoHunt.py`: arraste de skills, desenho dos ícones/tooltips, remoção de seleção, toggle Habilidades e envio dos VNUMs por `/auto_hunt skill` ao iniciar.
+- O limite server-side foi ampliado de 6 para 12 skills ofensivas para corresponder à grade oficial 2x6. Ataques continuam usando pacote de skill nativo do client.
+- Build e teste pendentes; validar visibilidade, configuração, toggle e uso em combate. Poções permanecem pendentes.
+
+### 2026-12-01 — Auto Hunt (itens e assinatura temporária)
+- Feito: `root/uiAutoHunt.py` conecta a grade de 12 itens ao arraste da mochila, mostra 50 para cura e a duração do item para buffs; o toggle Poções controla o envio da configuração. `PythonItemModule.cpp` exporta `USE_POTION_CONTINUE`.
+- Servidor: `CAutoHunt` armazena 12 células, usa cura abaixo de 50% de HP/SP, aguarda affect ausente para buffs e despacha especiais uma vez por sessão via caminho nativo `SendItemUsePacket` do cliente. Itens automáticos exigem item 30182 no inventário; ele não é consumido.
+- Verificado na source: tipos/subtipos de itens, affects de recuperação contínua, rotina de capas da coragem 70038/70057/76007 e fluxo cliente `SendItemUsePacket`. A source pesquisada não cita Medal of the Dragon.
+- Compilação/teste: não realizados; precisam ocorrer na VM e no client. Confirmar o tipo/VNUM local do Medal of the Dragon antes de validar esse item específico.
+- Próximo passo: compilar cliente e servidor, testar assinatura, slots, curas, poção verde e capa da coragem; então confirmar o Medal of the Dragon pelo item_proto local.
+
+### 2026-12-01 — Auto Hunt (ITEM_BLEND e assinatura premium)
+- Feito: Auto Hunt aceita `ITEM_BLEND`; UI mostra a duração dos sockets, servidor evita reutilizar enquanto `AFFECT_BLEND` (ou o bloqueio nativo de resistência mágica) estiver ativo e aciona o uso pelo fluxo nativo.
+- Assinatura: trocada a verificação do item temporário 30182 pelo `account.premium` datetime; game consulta `UNIX_TIMESTAMP(premium)` no login, transmite a expiração no pacote interno game↔db e `CAutoHunt` exige data futura para configurar e usar itens. Sem mudanças no protocolo do client ou no schema.
+- Suposição: `account.premium` armazena o instante de expiração; `NULL`/data passada significa sem assinatura. Mudanças antecipadas na coluna serão observadas após novo login; a expiração é respeitada sem relog.
+- Compilação/teste: não realizados; recompilar game e db server e validar blends e estados de assinatura.

@@ -15,7 +15,7 @@ https://github.com/KimiHua-dv/MartySama-5.8-Source/blob/main/Relatorio_Tecnico_A
 - No final da tarefa, gere o bloco de atualização da memória no formato abaixo.
 
 ## Sistema em desenvolvimento
-- **Auto Hunt 100% server-side** (`CAutoHunt`): combate, perseguição e seleção do alvo mais próximo foram validados pelo usuário. A janela está integrada em `root/uiAutoHunt.py` e `root/interfacemodule.py`; F6 abre/fecha, F5 permanece reservado ao Festival. Falta empacotar e testar no cliente. Poções automáticas HP/SP continuam no mecanismo nativo. Detalhes em `AGENTS.md` (seção 7) e `MEMORIA_PROJETO.md`.
+- **Auto Hunt 100% server-side** (`CAutoHunt`): combate, perseguição e seleção do alvo mais próximo foram validados pelo usuário. A interface em `uiscript/autohunt.py` segue a composição da oficial; grade e uso de skills estão ligados, com até doze skills ofensivas. F6 abre a janela e F5 segue reservado ao Festival. Testes cliente/servidor pendentes; poções e opções ainda não conectadas. Detalhes em `AGENTS.md` (seção 7) e `MEMORIA_PROJETO.md`.
 - **Festival de Guildas: concluído até o momento.** Não retomar sem pedido explícito.
 
 ## REGRA PRIORITÁRIA — entrega de código

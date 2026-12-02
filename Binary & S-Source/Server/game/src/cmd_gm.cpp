@@ -4787,9 +4787,10 @@ ACMD(do_festival)
 //auto_hunt
 ACMD(do_auto_hunt)
 {
-	char arg1[128], arg2[128];
+	char arg1[128], arg2[128], arg3[128];
 	const char* rest = one_argument(argument, arg1, sizeof(arg1));
-	one_argument(rest, arg2, sizeof(arg2));
+	const char* rest2 = one_argument(rest, arg2, sizeof(arg2));
+	one_argument(rest2, arg3, sizeof(arg3));
 
 	if (!strcmp(arg1, "start"))
 	{
@@ -4823,22 +4824,29 @@ ACMD(do_auto_hunt)
 		str_to_number(skillVnum, arg2);
 		CAutoHunt* autoHunt = ch->GetAutoHunt();
 		if (!autoHunt || !autoHunt->SetSkill(skillVnum))
-			ch->ChatPacket(CHAT_TYPE_INFO, "Skill invalida ou limite de seis skills atingido.");
+			ch->ChatPacket(CHAT_TYPE_INFO, "Skill invalida ou limite de doze skills atingido.");
 		else
 			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: skill ofensiva %u configurada.", skillVnum);
 	}
 	else if (!strcmp(arg1, "item"))
 	{
 		DWORD itemCell = 0;
+		DWORD autoHuntSlot = 0;
 		str_to_number(itemCell, arg2);
+		str_to_number(autoHuntSlot, arg3);
 		CAutoHunt* autoHunt = ch->GetAutoHunt();
-		if (!autoHunt || itemCell > 65535 || !autoHunt->SetItemSlot(static_cast<WORD>(itemCell)))
-			ch->ChatPacket(CHAT_TYPE_INFO, "Slot invalido. Configure uma pocao comum de HP/SP na mochila.");
+		if (!autoHunt)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Inicie o Auto Hunt antes de configurar.");
+		else if (!autoHunt->HasActiveSubscription())
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: sua assinatura premium nao esta ativa.");
+		else if (itemCell > 65535 || autoHuntSlot >= 12 ||
+			!autoHunt->SetItemSlot(static_cast<WORD>(itemCell), static_cast<BYTE>(autoHuntSlot)))
+			ch->ChatPacket(CHAT_TYPE_INFO, "Slot invalido ou item nao suportado pelo Auto Hunt.");
 		else
-			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: pocao de HP do slot %u configurada.", itemCell);
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: item configurado no espaco %u.", autoHuntSlot + 1);
 	}
 	else
 	{
-		ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt start | stop | clear | skill <vnum> | item <slot>");
+		ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt start | stop | clear | skill <vnum> | item <slot_mochila> <espaco_0-11>");
 	}
 }

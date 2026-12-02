@@ -446,6 +446,7 @@ void DBManager::SendAuthLogin(LPDESC d)
 	ptod.dwLoginKey = d->GetLoginKey();
 	ptod.bBillType = pkLD->GetBillType();
 	ptod.dwBillID = pkLD->GetBillID();
+	ptod.dwAutoHuntPremiumExpire = r.dwAutoHuntPremiumExpire;
 
 	thecore_memcpy(ptod.iPremiumTimes, pkLD->GetPremiumPtr(), sizeof(ptod.iPremiumTimes));
 	thecore_memcpy(&ptod.adwClientKey, pkLD->GetClientKey(), sizeof(DWORD) * 4);
@@ -618,6 +619,7 @@ void DBManager::AnalyzeReturnQuery(SQLMsg * pMsg)
 					char szSocialID[SOCIAL_ID_MAX_LEN + 1] = {0, };
 					char szStatus[ACCOUNT_STATUS_MAX_LEN + 1] = {0, };
 					DWORD dwID = 0;
+					DWORD dwAutoHuntPremiumExpire = 0;
 
 					if (!row[col])
 					{
@@ -698,6 +700,9 @@ void DBManager::AnalyzeReturnQuery(SQLMsg * pMsg)
 							sys_log(0, "Create_Time %d %s", retValue, szCreateDate);
 							sys_log(0, "Block Time %d ", strncmp(szCreateDate, g_stBlockDate.c_str(), 8));
 						}
+
+						if (row[col])
+							str_to_number(dwAutoHuntPremiumExpire, row[col]);
 					}
 
 					int nPasswordDiff = strcmp(szEncrytPassword, szPassword);
@@ -757,6 +762,7 @@ void DBManager::AnalyzeReturnQuery(SQLMsg * pMsg)
 						TAccountTable & r = d->GetAccountTable();
 
 						r.id = dwID;
+						r.dwAutoHuntPremiumExpire = dwAutoHuntPremiumExpire;
 						trim_and_lower(pinfo->login, r.login, sizeof(r.login));
 						strlcpy(r.passwd, pinfo->passwd, sizeof(r.passwd));
 						strlcpy(r.social_id, szSocialID, sizeof(r.social_id));
