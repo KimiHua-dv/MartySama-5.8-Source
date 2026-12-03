@@ -50,7 +50,7 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 - `Goto()` não é pathfinding e não envia pacote sozinho; `Sync()` não verifica colisão no trajeto.
 - `Attack()` chama `IS_SPEED_HACK`: respeitar `GET_ATTACK_SPEED()` para evitar falso positivo.
 - `GetMobBattleType()` retorna melee para jogador: ataque à distância exige `FlyTarget()` + `Shoot(bType)` com `bType` confirmado no cliente.
-- A data `account.premium` é carregada no login e enviada no pacote interno DB→game; expiração é comparada com o relógio atual. Alterar/revogar premium antes da data carregada passa a valer após relog.
+- A data `srv1_account.account.premium` é carregada no login e enviada no pacote interno DB→game; Auto Hunt também atualiza o prazo ao ativar. A expiração é comparada com o relógio atual.
 
 ---
 
@@ -129,10 +129,21 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 - Corrigido o bloqueio de ataques manuais durante Auto Hunt: filtros restringem apenas a seleção automática; o pacote de ataque normal do jogador segue a validação nativa do servidor. Ataque manual fora do alvo automático passa a ser prioridade até o alvo morrer ou ficar inválido, e então a busca filtrada retoma. Compilação e teste ainda pendentes.
 - Foco (concluído e validado no client): alcance configurável de 3 a 30 metros (100 unidades de coordenada por metro); Off preserva o raio automático anterior de 30 m. Busca, alvos manuais e perseguição são limitados ao raio enquanto Focus está On. O cliente desenha uma faixa azul ciano pulsante sobre o terreno durante o foco e por três segundos ao alterar o valor. Renderização confirmada no jogo; a posição 3D usa Y invertido em relação à coordenada lógica do personagem. Logs temporários de diagnóstico removidos após a validação.
 - Premium Auto Hunt (implementação local, compilação pendente): ao iniciar, consulta `UNIX_TIMESTAMP(premium)` pelo ID da conta e atualiza o prazo na sessão; configurar/executar skills e configurar/usar itens exige premium ativo. Ataque automático básico segue disponível sem premium.
+- Ressurreição Auto Hunt (implementação local, compilação pendente): opção premium envia o comando nativo `restart_here` quando o limite do servidor permite; o personagem revive no mesmo local e o evento Auto Hunt continua ativo.
 
 ### 2026-12-02 — Auto Hunt (premium para skills e atualização ao ativar)
-- Feito: `CAutoHunt::RefreshSubscription()` consulta `account.premium` ao ativar; configurar/executar skills, assim como configurar/usar itens, exige assinatura ativa. `/auto_hunt start` informa no chat o estado premium atualizado.
-- Confirmado na source: o login carrega `UNIX_TIMESTAMP(premium)` e envia a expiração à sessão; itens já validavam esse campo em memória; `DBManager::DirectQuery()` e leitura com `mysql_fetch_row()` são mecanismos usados nesta source.
+- Feito: `CAutoHunt::RefreshSubscription()` consulta `srv1_account.account.premium` ao ativar; configurar/executar skills, assim como configurar/usar itens, exige assinatura ativa. `/auto_hunt start` informa no chat o estado premium atualizado.
+- Confirmado na source: `DBManager` conecta ao banco configurado em `db_db[0]`; o ItemShop já consulta `srv1_account.account` com nome totalmente qualificado. O login carrega `UNIX_TIMESTAMP(premium)` e envia a expiração à sessão.
 - Decisões: manter ataque básico Auto Hunt disponível sem premium; restringir a camada premium às skills e itens; falha na consulta limpa o prazo em memória, bloqueando recursos premium, sem impedir o ataque básico.
 - Compilou/testou na VM: não; aguarda compilação do game e testes com assinatura ativa/expirada e compra durante sessão.
 - Próximo passo: compilar o game; ativar após compra sem relogar; repetir sem premium e confirmar bloqueio de skills/itens e continuidade do ataque básico.
+
+### 2026-12-02 — Auto Hunt (correção do schema premium)
+- Feito: corrigida a consulta de atualização ao ativar para ler `srv1_account.account`; o log agora inclui o código de erro SQL se a consulta falhar.
+- Causa identificada: `DBManager` usa `db_db[0]`, configurado para o banco de jogadores, portanto `FROM account` sem schema consultava o banco incorreto.
+- Compilou/testou: não; validar na VM ativação com `premium` futuro e NULL/passado.
+
+### 2026-12-02 — Auto Hunt (renascimento automático)
+- Feito: opção **Reviver** ligada ao servidor; habilitação exige premium, e a execução usa o comando nativo `restart_here` após o limite nativo de 10 segundos. Sem opção ou premium, a morte encerra o Auto Hunt como antes.
+- Confirmado na source: `do_restart` aplica as regras de mapa/dungeon/penalidade e `SetPosition(POS_STANDING)` cancela `m_pkDeadEvent`; evento Auto Hunt pode continuar durante morte e retomar após renascimento.
+- Compilou/testou: não; validar com premium ativo/inativo, morte comum e mapa com regras especiais.

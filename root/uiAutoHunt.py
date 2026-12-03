@@ -24,6 +24,7 @@ class Window(ui.ScriptWindow):
 		self.metinsOnly = False
 		self.focusEnabled = False
 		self.focusRangeMeters = 30
+		self.resurrectionEnabled = False
 		self.skillDict = {}
 		self.skillCooldowns = {}
 		self.potionDict = {}
@@ -59,6 +60,7 @@ class Window(ui.ScriptWindow):
 		self.focusRangeButton = self.GetChild("focus_range_button")
 		self.focusRangePanel = self.GetChild("focus_range_panel")
 		self.focusRangeValue = self.GetChild("focus_range_value")
+		self.resurrectionStateButton = self.GetChild("resurrection_state")
 		self.minLevelOffset = -15
 		self.maxLevelOffset = 15
 
@@ -105,6 +107,9 @@ class Window(ui.ScriptWindow):
 		self.metinsOnlyStateButton.SetText("Off")
 		self.focusStateButton.SetEvent(ui.__mem_func__(self.ToggleFocus))
 		self.focusStateButton.SetText("Off")
+		self.resurrectionStateButton.SetEvent(
+			ui.__mem_func__(self.ToggleResurrection))
+		self.resurrectionStateButton.SetText("Off")
 		self.focusRangeButton.SetEvent(ui.__mem_func__(self.ToggleFocusRangePanel))
 		self.GetChild("focus_range_close").SetEvent(
 			ui.__mem_func__(self.ToggleFocusRangePanel))
@@ -137,6 +142,7 @@ class Window(ui.ScriptWindow):
 		self.focusRangeButton = None
 		self.focusRangePanel = None
 		self.focusRangeValue = None
+		self.resurrectionStateButton = None
 		self.skillDict = {}
 		self.skillCooldowns = {}
 		self.potionDict = {}
@@ -216,6 +222,16 @@ class Window(ui.ScriptWindow):
 		self.focusEnabled = not self.focusEnabled
 		self.focusStateButton.SetText("On" if self.focusEnabled else "Off")
 		player.SetAutoHuntFocus(self.focusEnabled, self.focusRangeMeters)
+
+	def ToggleResurrection(self):
+		if self.isActive:
+			chat.AppendChat(chat.CHAT_TYPE_INFO,
+				"Pare o Auto Hunt antes de alterar as opções.")
+			return
+
+		self.resurrectionEnabled = not self.resurrectionEnabled
+		self.resurrectionStateButton.SetText(
+			"On" if self.resurrectionEnabled else "Off")
 
 	def RefreshFocusRange(self):
 		self.focusRangeValue.SetText("%d m" % self.focusRangeMeters)
@@ -450,6 +466,8 @@ class Window(ui.ScriptWindow):
 			 self.minLevelOffset, self.maxLevelOffset))
 		net.SendChatPacket("/auto_hunt focus %d %d" %
 			(int(self.focusEnabled), self.focusRangeMeters))
+		net.SendChatPacket("/auto_hunt revive %d" %
+			int(self.resurrectionEnabled))
 		player.SetAutoHuntFocus(self.focusEnabled, self.focusRangeMeters)
 		if self.skillsEnabled:
 			for uiSlot in sorted(self.skillDict.keys()):

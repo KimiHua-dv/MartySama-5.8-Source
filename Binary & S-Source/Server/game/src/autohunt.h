@@ -59,6 +59,7 @@ class CAutoHunt
 		bool SetTargetOptions(bool levelFilterEnabled, bool metinsOnly,
 			int minLevelOffset, int maxLevelOffset);
 		bool SetFocusRange(bool enabled, int rangeMeters);
+		bool SetAutoReviveEnabled(bool enabled);
 
 		int OnPulse();
 
@@ -82,6 +83,8 @@ class CAutoHunt
 		int m_focusRangeMeters;
 		int m_minLevelOffset;
 		int m_maxLevelOffset;
+		bool m_autoReviveEnabled;
+		DWORD m_dwNextReviveAttemptTime;
 };
 
 #endif

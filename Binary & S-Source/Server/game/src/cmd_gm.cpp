@@ -4894,6 +4894,24 @@ ACMD(do_auto_hunt)
 		else
 			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: foco desligado; alcance padrao de 30 metros.");
 	}
+	else if (!strcmp(arg1, "revive"))
+	{
+		int enabled = 0;
+		const bool validArgument = str_to_number(enabled, arg2) &&
+			(enabled == 0 || enabled == 1);
+		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		if (!validArgument)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt revive <0|1>.");
+		else if (!autoHunt)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Inicie o Auto Hunt antes de configurar.");
+		else if (enabled && !autoHunt->HasActiveSubscription())
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: sua assinatura premium nao esta ativa; reviver desabilitado.");
+		else if (!autoHunt->SetAutoReviveEnabled(enabled != 0))
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: nao foi possivel configurar o renascimento.");
+		else
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: renascimento automatico %s.",
+				enabled ? "ativado" : "desativado");
+	}
 	else if (!strcmp(arg1, "skill"))
 	{
 		DWORD skillVnum = 0;
@@ -4927,6 +4945,6 @@ ACMD(do_auto_hunt)
 	}
 	else
 	{
-		ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt start | stop | clear | levels <filtro0|1> <somenteMetins0|1> <-100..0> <0..100> | focus <0|1> <3..30m> | skill <vnum> | item <slot_mochila> <espaco_0-11>");
+		ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt start | stop | clear | levels <filtro0|1> <somenteMetins0|1> <-100..0> <0..100> | focus <0|1> <3..30m> | revive <0|1> | skill <vnum> | item <slot_mochila> <espaco_0-11>");
 	}
 }

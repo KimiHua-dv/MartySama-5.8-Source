@@ -15,6 +15,7 @@
 #include "unique_item.h"
 #include "blend_item.h"
 #include "db.h"
+#include "cmd.h"
 
 static const long AUTO_HUNT_SEARCH_RANGE = 3000;
 static const long AUTO_HUNT_ATTACK_RANGE = 300;
@@ -268,7 +269,9 @@ CAutoHunt::CAutoHunt(CHARACTER* owner)
 	  m_focusEnabled(false),
 	  m_focusRangeMeters(AUTO_HUNT_MAX_FOCUS_RANGE_METERS),
 	  m_minLevelOffset(-15),
-	  m_maxLevelOffset(15)
+	  m_maxLevelOffset(15),
+	  m_autoReviveEnabled(false),
+	  m_dwNextReviveAttemptTime(0)
 {
 	memset(m_skillVnums, 0, sizeof(m_skillVnums));
 	memset(m_skillCooldowns, 0, sizeof(m_skillCooldowns));
@@ -321,8 +324,53 @@ int CAutoHunt::OnPulse()
 {
 	LPCHARACTER owner = m_owner;
 
-	if (!owner || !owner->IsPC() || !owner->GetDesc() ||
-		owner->IsDead() || owner->IsStun() ||
+	if (!owner || !owner->IsPC() || !owner->GetDesc())
+	{
+		SendAutoHuntAction(owner, 0);
+		m_event = NULL;
+		m_targetVID = 0;
+		m_state = AUTO_HUNT_STOPPED;
+		return 0;
+	}
+
+	if (owner->IsDead())
+	{
+		if (m_state != AUTO_HUNT_PAUSED)
+		{
+			SendAutoHuntAction(owner, 0);
+			m_targetVID = 0;
+			m_state = AUTO_HUNT_PAUSED;
+		}
+
+		if (m_autoReviveEnabled && HasActiveSubscription() &&
+			owner->m_pkDeadEvent)
+		{
+			const DWORD now = get_dword_time();
+			const int secondsUntilNativeHereRevive =
+				event_time(owner->m_pkDeadEvent) / passes_per_sec;
+
+			if (secondsUntilNativeHereRevive <= 170 &&
+				now >= m_dwNextReviveAttemptTime)
+			{
+				static const char command[] = "restart_here";
+				m_dwNextReviveAttemptTime = now + 30000;
+				interpret_command(owner, command, sizeof(command) - 1);
+			}
+
+			return PASSES_PER_SEC(1);
+		}
+
+		owner->ChatPacket(CHAT_TYPE_COMMAND, "AutoHuntStatus 0");
+		SendAutoHuntAction(owner, 0);
+		m_event = NULL;
+		m_targetVID = 0;
+		m_state = AUTO_HUNT_STOPPED;
+		return 0;
+	}
+
+	m_dwNextReviveAttemptTime = 0;
+
+	if (owner->IsStun() ||
 		owner->IsObserverMode() || owner->IsWarping() ||
 		!owner->CanMove())
 	{
@@ -495,13 +543,15 @@ bool CAutoHunt::RefreshSubscription()
 
 	const DWORD accountID = owner->GetDesc()->GetAccountTable().id;
 	auto pMsg = DBManager::instance().DirectQuery(
-		"SELECT UNIX_TIMESTAMP(premium) FROM account WHERE id = %u",
+		"SELECT UNIX_TIMESTAMP(premium) "
+		"FROM srv1_account.account WHERE id = %u",
 		accountID);
 
 	if (!pMsg || pMsg->uiSQLErrno != 0 || !pMsg->Get() ||
 		!pMsg->Get()->pSQLResult)
 	{
-		sys_err("Auto Hunt: falha ao atualizar premium da conta %u", accountID);
+		sys_err("Auto Hunt: falha ao atualizar premium da conta %u (SQL error %u)",
+			accountID, pMsg ? pMsg->uiSQLErrno : 0);
 		owner->GetDesc()->GetAccountTable().dwAutoHuntPremiumExpire = 0;
 		return false;
 	}
@@ -556,6 +606,16 @@ bool CAutoHunt::SetFocusRange(bool enabled, int rangeMeters)
 	m_focusEnabled = enabled;
 	m_focusRangeMeters = rangeMeters;
 	m_targetVID = 0;
+	return true;
+}
+
+bool CAutoHunt::SetAutoReviveEnabled(bool enabled)
+{
+	if (enabled && !HasActiveSubscription())
+		return false;
+
+	m_autoReviveEnabled = enabled;
+	m_dwNextReviveAttemptTime = 0;
 	return true;
 }
 
