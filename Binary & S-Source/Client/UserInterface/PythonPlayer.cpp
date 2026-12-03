@@ -131,6 +131,7 @@ CInstanceBase* CPythonPlayer::NEW_GetMainActorPtr()
 void CPythonPlayer::Update()
 {
 	NEW_RefreshMouseWalkingDirection();
+	ProcessAutoHuntAction();
 
 	CPythonPlayerEventHandler& rkPlayerEventHandler=CPythonPlayerEventHandler::GetSingleton();
 	rkPlayerEventHandler.FlushVictimList();
@@ -169,6 +170,104 @@ void CPythonPlayer::Update()
 
 	__Update_AutoAttack();
 	__Update_NotifyGuildAreaEvent();
+}
+
+//auto_hunt: retain skill/item requests while the client actor is busy.
+void CPythonPlayer::QueueAutoHuntSkill(DWORD dwSkillVnum)
+{
+	if (!dwSkillVnum)
+		return;
+
+	const DWORD expiresAt = CTimer::Instance().GetCurrentMillisecond() + 10000;
+	for (std::deque<SAutoHuntPendingAction>::iterator it =
+		m_autoHuntPendingActions.begin(); it != m_autoHuntPendingActions.end(); ++it)
+	{
+		if (it->type == 1 && it->value == dwSkillVnum)
+		{
+			it->expiresAt = expiresAt;
+			return;
+		}
+	}
+	if (m_autoHuntPendingActions.size() >= 24)
+		return;
+	SAutoHuntPendingAction action = { 1, dwSkillVnum, expiresAt };
+	m_autoHuntPendingActions.push_back(action);
+	Tracenf("AutoHunt queued skill vnum=%u", dwSkillVnum);
+}
+
+//auto_hunt: retain item requests instead of accepting the silent busy no-op.
+void CPythonPlayer::QueueAutoHuntItem(WORD wItemCell)
+{
+	const DWORD expiresAt = CTimer::Instance().GetCurrentMillisecond() + 10000;
+	for (std::deque<SAutoHuntPendingAction>::iterator it =
+		m_autoHuntPendingActions.begin(); it != m_autoHuntPendingActions.end(); ++it)
+	{
+		if (it->type == 2 && it->value == wItemCell)
+		{
+			it->expiresAt = expiresAt;
+			return;
+		}
+	}
+	if (m_autoHuntPendingActions.size() >= 24)
+		return;
+	SAutoHuntPendingAction action = { 2, wItemCell, expiresAt };
+	m_autoHuntPendingActions.push_back(action);
+	Tracenf("AutoHunt queued item cell=%u", wItemCell);
+}
+
+void CPythonPlayer::ClearAutoHuntAction()
+{
+	m_autoHuntPendingActions.clear();
+	m_dwAutoHuntNextActionAttempt = 0;
+}
+
+void CPythonPlayer::ProcessAutoHuntAction()
+{
+	if (m_autoHuntPendingActions.empty())
+		return;
+
+	const DWORD now = CTimer::Instance().GetCurrentMillisecond();
+	SAutoHuntPendingAction& action = m_autoHuntPendingActions.front();
+	if (static_cast<int>(now - action.expiresAt) >= 0)
+	{
+		Tracenf("AutoHunt pending action expired type=%u value=%u",
+			action.type, action.value);
+		m_autoHuntPendingActions.pop_front();
+		m_dwAutoHuntNextActionAttempt = 0;
+		return;
+	}
+
+	if (static_cast<int>(now - m_dwAutoHuntNextActionAttempt) < 0)
+		return;
+	m_dwAutoHuntNextActionAttempt = now + 1000;
+
+	CInstanceBase* pkInstMain = NEW_GetMainActorPtr();
+	if (!pkInstMain || !pkInstMain->CanAct() || pkInstMain->IsUsingSkill())
+	{
+		Tracenf("AutoHunt action waiting type=%u value=%u actor=%d canAct=%d usingSkill=%d",
+			action.type, action.value, pkInstMain ? 1 : 0,
+			pkInstMain && pkInstMain->CanAct() ? 1 : 0,
+			pkInstMain && pkInstMain->IsUsingSkill() ? 1 : 0);
+		return;
+	}
+
+	bool completed = false;
+	if (action.type == 1)
+		completed = UseAutoHuntSkill(action.value);
+	else if (action.type == 2)
+		completed = CPythonNetworkStream::Instance().SendItemUsePacket(
+			TItemPos(INVENTORY, static_cast<WORD>(action.value)));
+
+	if (completed)
+	{
+		Tracenf("AutoHunt action dispatched type=%u value=%u",
+			action.type, action.value);
+		m_autoHuntPendingActions.pop_front();
+	}
+	else if (action.type == 2)
+	{
+		Tracenf("AutoHunt item dispatch failed cell=%u", action.value);
+	}
 }
 
 bool CPythonPlayer::__IsUsingChargeSkill()
@@ -2176,6 +2275,7 @@ void CPythonPlayer::ClearSkillDict()
 
 void CPythonPlayer::Clear()
 {
+	ClearAutoHuntAction();
 	memset(&m_playerStatus, 0, sizeof(m_playerStatus));
 	NEW_ClearSkillData(true);
 
@@ -2255,6 +2355,7 @@ void CPythonPlayer::Clear()
 CPythonPlayer::CPythonPlayer(void)
 {
 	SetMovableGroundDistance(40.0f);
+	ClearAutoHuntAction();
 	//auto_hunt: default Focus preview is off at the standard 30-meter radius.
 	m_bAutoHuntFocusEnabled = false;
 	m_dwAutoHuntFocusRangeMeters = 30;

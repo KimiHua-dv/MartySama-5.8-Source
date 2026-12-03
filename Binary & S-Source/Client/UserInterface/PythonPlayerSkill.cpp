@@ -167,16 +167,30 @@ bool CPythonPlayer::UseAutoHuntSkill(DWORD dwSkillVnum)
 {
 	DWORD dwSlotIndex = 0;
 	if (!GetSkillSlotIndex(dwSkillVnum, &dwSlotIndex))
+	{
+		Tracenf("AutoHunt skill rejected: vnum=%u missing from client skill slots", dwSkillVnum);
 		return false;
+	}
 
 	if (dwSlotIndex >= SKILL_MAX_NUM ||
 		GetSkillIndex(dwSlotIndex) != static_cast<int>(dwSkillVnum))
+	{
+		Tracenf("AutoHunt skill rejected: vnum=%u slot=%u index=%d", dwSkillVnum,
+			dwSlotIndex, dwSlotIndex < SKILL_MAX_NUM ? GetSkillIndex(dwSlotIndex) : -1);
 		return false;
+	}
+
+	Tracenf("AutoHunt skill attempt: vnum=%u slot=%u level=%d grade=%d active=%d",
+		dwSkillVnum, dwSlotIndex, GetSkillLevel(dwSlotIndex),
+		GetSkillGrade(dwSlotIndex), IsSkillActive(dwSlotIndex) ? 1 : 0);
 	if (IsSkillActive(dwSlotIndex))
-		return false;
+		return true;
 
 	// Reuse the regular client path for local cooldown checks, motion and packet.
-	return __UseSkill(dwSlotIndex);
+	const bool sent = __UseSkill(dwSlotIndex);
+	Tracenf("AutoHunt skill result: vnum=%u slot=%u sent=%d", dwSkillVnum,
+		dwSlotIndex, sent ? 1 : 0);
+	return sent;
 }
 
 bool CPythonPlayer::__CheckSkillUsable(DWORD dwSlotIndex)
@@ -255,6 +269,8 @@ bool CPythonPlayer::__CheckSkillUsable(DWORD dwSlotIndex)
 	{
 		if (rkSkillInst.iLevel <= 0)
 		{
+			Tracenf("AutoHunt skill blocked: vnum=%u slot=%u clientLevel=%d (NOT_YET_LEARN)",
+				rkSkillInst.dwIndex, dwSlotIndex, rkSkillInst.iLevel);
 			PyCallClassMemberFunc(m_ppyGameWindow, "OnCannotUseSkill", Py_BuildValue("(is)", GetMainCharacterIndex(), "NOT_YET_LEARN"));
 			return false;
 		}
@@ -502,6 +518,8 @@ bool CPythonPlayer::__UseSkill(DWORD dwSlotIndex)
 
 	if (!__CheckSkillUsable(dwSlotIndex))
 	{
+		Tracenf("AutoHunt skill blocked by client validation: vnum=%u slot=%u level=%d",
+			rkSkillInst.dwIndex, dwSlotIndex, rkSkillInst.iLevel);
 		return false;
 	}
 
@@ -514,6 +532,8 @@ bool CPythonPlayer::__UseSkill(DWORD dwSlotIndex)
 
 	if (pkInstMain->IsUsingSkill())
 	{
+		Tracenf("AutoHunt skill deferred: player is already using skill vnum=%u slot=%u",
+			rkSkillInst.dwIndex, dwSlotIndex);
 		return false;
 	}
 

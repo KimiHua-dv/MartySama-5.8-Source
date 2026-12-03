@@ -5602,6 +5602,10 @@ void CHARACTER::WarpEnd()
 	m_lWarpMapIndex = 0;
 	m_posWarp.x = m_posWarp.y = m_posWarp.z = 0;
 
+	//auto_hunt: re-send saved slots/status once the destination map is loaded.
+	if (CAutoHunt* autoHunt = GetAutoHunt())
+		autoHunt->SyncClientState();
+
 	{
 		// P2P Login
 		TPacketGGLogin p;
@@ -9054,10 +9058,25 @@ bool CHARACTER::SetPremiumPrivateShopBonus(time_t tDuration)
 //auto_hunt
 bool CHARACTER::StartAutoHunt()
 {
+	CAutoHunt* autoHunt = CreateAutoHunt();
+	return autoHunt && autoHunt->Start();
+}
+
+CAutoHunt* CHARACTER::CreateAutoHunt()
+{
 	if (!m_pkAutoHunt)
 		m_pkAutoHunt = new CAutoHunt(this);
+	return m_pkAutoHunt;
+}
 
-	return m_pkAutoHunt->Start();
+void CHARACTER::RestoreAutoHunt()
+{
+	if (GetQuestFlag("auto_hunt.saved") == 0)
+		return;
+
+	CAutoHunt* autoHunt = CreateAutoHunt();
+	if (autoHunt)
+		autoHunt->LoadConfiguration();
 }
 
 void CHARACTER::StopAutoHunt()

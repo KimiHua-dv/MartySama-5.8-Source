@@ -4811,19 +4811,81 @@ ACMD(do_auto_hunt)
 	}
 	else if (!strcmp(arg1, "stop"))
 	{
+		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		if (autoHunt)
+			autoHunt->SetResumeOnLogin(false);
 		ch->StopAutoHunt();
 		ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt parado.");
 		ch->ChatPacket(CHAT_TYPE_COMMAND, "AutoHuntStatus 0");
 	}
+	else if (!strcmp(arg1, "save"))
+	{
+		CAutoHunt* autoHunt = ch->CreateAutoHunt();
+		if (!autoHunt)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: no configuration to save.");
+		else if (autoHunt->SaveConfiguration(autoHunt->IsRunning()))
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: configuration saved.");
+	}
+	else if (!strcmp(arg1, "profiles"))
+	{
+		CAutoHunt* autoHunt = ch->CreateAutoHunt();
+		if (autoHunt)
+			autoHunt->SendProfileListToClient();
+	}
+	else if (!strcmp(arg1, "profile"))
+	{
+		int profileIndex = -1;
+		const bool validIndex = str_to_number(profileIndex, arg3) && profileIndex >= 1 && profileIndex <= AUTO_HUNT_PROFILE_COUNT;
+		CAutoHunt* autoHunt = ch->CreateAutoHunt();
+		if (!validIndex)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: perfil deve estar entre 1 e 10.");
+		else if (!autoHunt)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: nao foi possivel acessar a configuracao.");
+		else if (!strcmp(arg2, "save"))
+		{
+			if (autoHunt->SaveProfile(static_cast<BYTE>(profileIndex - 1), arg4))
+				ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: perfil %d salvo.", profileIndex);
+			else if (autoHunt->IsRunning())
+				ch->ChatPacket(CHAT_TYPE_INFO, "Pare o Auto Hunt antes de salvar um perfil.");
+			else
+				ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: nao foi possivel salvar o perfil.");
+		}
+		else if (!strcmp(arg2, "load"))
+		{
+			if (autoHunt->LoadProfile(static_cast<BYTE>(profileIndex - 1)))
+				ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: perfil %d carregado.", profileIndex);
+			else if (autoHunt->IsRunning())
+				ch->ChatPacket(CHAT_TYPE_INFO, "Pare o Auto Hunt antes de carregar outro perfil.");
+			else
+				ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: perfil vazio ou invalido.");
+		}
+		else
+			ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt profile <save|load> <1-10>.");
+	}
 	else if (!strcmp(arg1, "clear"))
 	{
-		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		CAutoHunt* autoHunt = ch->CreateAutoHunt();
 		if (!autoHunt)
 		{
 			ch->ChatPacket(CHAT_TYPE_INFO, "Inicie o Auto Hunt antes de configurar.");
 			return;
 		}
 		autoHunt->ClearConfiguration();
+	}
+	else if (!strcmp(arg1, "skills_enabled") || !strcmp(arg1, "potions_enabled"))
+	{
+		int enabled = 0;
+		const bool validArgument = str_to_number(enabled, arg2) &&
+			(enabled == 0 || enabled == 1);
+		CAutoHunt* autoHunt = ch->CreateAutoHunt();
+		if (!validArgument)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: option must be 0 or 1.");
+		else if (!autoHunt)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: configure before starting.");
+		else if (!strcmp(arg1, "skills_enabled"))
+			autoHunt->SetSkillsEnabled(enabled != 0);
+		else
+			autoHunt->SetPotionsEnabled(enabled != 0);
 	}
 	else if (!strcmp(arg1, "levels"))
 	{
@@ -4857,7 +4919,7 @@ ACMD(do_auto_hunt)
 				str_to_number(maxLevelOffset, arg3);
 		}
 
-		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		CAutoHunt* autoHunt = ch->CreateAutoHunt();
 		if (!validArguments)
 			ch->ChatPacket(CHAT_TYPE_INFO, "Filtro invalido. Use: levels <filtro0|1> <somenteMetins0|1> <-100..0> <0..100>.");
 		else if (!autoHunt)
@@ -4882,7 +4944,7 @@ ACMD(do_auto_hunt)
 		int rangeMeters = 30;
 		const bool validArguments = str_to_number(enabled, arg2) &&
 			str_to_number(rangeMeters, arg3) && (enabled == 0 || enabled == 1);
-		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		CAutoHunt* autoHunt = ch->CreateAutoHunt();
 		if (!validArguments)
 			ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt focus <0|1> <3..30 metros>.");
 		else if (!autoHunt)
@@ -4899,7 +4961,7 @@ ACMD(do_auto_hunt)
 		int enabled = 0;
 		const bool validArgument = str_to_number(enabled, arg2) &&
 			(enabled == 0 || enabled == 1);
-		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		CAutoHunt* autoHunt = ch->CreateAutoHunt();
 		if (!validArgument)
 			ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt revive <0|1>.");
 		else if (!autoHunt)
@@ -4912,39 +4974,67 @@ ACMD(do_auto_hunt)
 			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: renascimento automatico %s.",
 				enabled ? "ativado" : "desativado");
 	}
-	else if (!strcmp(arg1, "skill"))
+    else if (!strcmp(arg1, "skill"))
+    {
+        DWORD skillVnum = 0;
+        DWORD cooldownSeconds = 0;
+        str_to_number(skillVnum, arg2);
+        const bool validCooldown = !arg3[0] ||
+            (str_to_number(cooldownSeconds, arg3) &&
+                cooldownSeconds >= 1 && cooldownSeconds <= 3600);
+        CAutoHunt* autoHunt = ch->CreateAutoHunt();
+        sys_log(0, "AUTO_HUNT skill command: %s vnum=%u cooldown=%u premium=%d",
+            ch->GetName(), skillVnum, cooldownSeconds,
+            autoHunt && autoHunt->HasActiveSubscription() ? 1 : 0);
+        if (!validCooldown)
+            ch->ChatPacket(CHAT_TYPE_INFO,
+                "Auto Hunt: recarga deve estar entre 1 e 3600 segundos.");
+        else if (!autoHunt)
+            ch->ChatPacket(CHAT_TYPE_INFO, "Inicie o Auto Hunt antes de configurar.");
+        else if (!autoHunt->HasActiveSubscription())
+            ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: sua assinatura premium nao esta ativa; skills desabilitadas.");
+        else if (!autoHunt->SetSkill(skillVnum, cooldownSeconds))
+            ch->ChatPacket(CHAT_TYPE_INFO, "Skill invalida ou limite de doze skills atingido.");
+        else if (cooldownSeconds > 0)
+            ch->ChatPacket(CHAT_TYPE_INFO,
+                "Auto Hunt: skill %u configurada com recarga de %u segundos.",
+                skillVnum, cooldownSeconds);
+        else
+            ch->ChatPacket(CHAT_TYPE_INFO,
+                "Auto Hunt: skill %u configurada com recarga calculada.",
+                skillVnum);
+    }
+	else if (!strcmp(arg1, "item_clear"))
 	{
-		DWORD skillVnum = 0;
-		str_to_number(skillVnum, arg2);
+		DWORD autoHuntSlot = 0;
+		const bool validSlot = arg2[0] && str_to_number(autoHuntSlot, arg2);
 		CAutoHunt* autoHunt = ch->GetAutoHunt();
-		if (!autoHunt)
-			ch->ChatPacket(CHAT_TYPE_INFO, "Inicie o Auto Hunt antes de configurar.");
-		else if (!autoHunt->HasActiveSubscription())
-			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: sua assinatura premium nao esta ativa; skills desabilitadas.");
-		else if (!autoHunt->SetSkill(skillVnum))
-			ch->ChatPacket(CHAT_TYPE_INFO, "Skill invalida ou limite de doze skills atingido.");
-		else
-			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: skill ofensiva %u configurada.", skillVnum);
+		if (!validSlot || !autoHunt || autoHuntSlot >= 12 ||
+			!autoHunt->ClearItemSlot(static_cast<BYTE>(autoHuntSlot)))
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: slot de item invalido.");
 	}
 	else if (!strcmp(arg1, "item"))
 	{
 		DWORD itemCell = 0;
 		DWORD autoHuntSlot = 0;
+		DWORD itemValue = 50;
 		str_to_number(itemCell, arg2);
 		str_to_number(autoHuntSlot, arg3);
-		CAutoHunt* autoHunt = ch->GetAutoHunt();
+		if (arg4[0] && !str_to_number(itemValue, arg4))
+			itemValue = 0;
+		CAutoHunt* autoHunt = ch->CreateAutoHunt();
 		if (!autoHunt)
 			ch->ChatPacket(CHAT_TYPE_INFO, "Inicie o Auto Hunt antes de configurar.");
 		else if (!autoHunt->HasActiveSubscription())
 			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: sua assinatura premium nao esta ativa.");
-		else if (itemCell > 65535 || autoHuntSlot >= 12 ||
-			!autoHunt->SetItemSlot(static_cast<WORD>(itemCell), static_cast<BYTE>(autoHuntSlot)))
+		else if (itemCell > 65535 || autoHuntSlot >= 12 || itemValue == 0 || itemValue > 3600 ||
+			!autoHunt->SetItemSlot(static_cast<WORD>(itemCell), static_cast<BYTE>(autoHuntSlot), itemValue))
 			ch->ChatPacket(CHAT_TYPE_INFO, "Slot invalido ou item nao suportado pelo Auto Hunt.");
 		else
 			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: item configurado no espaco %u.", autoHuntSlot + 1);
 	}
 	else
 	{
-		ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt start | stop | clear | levels <filtro0|1> <somenteMetins0|1> <-100..0> <0..100> | focus <0|1> <3..30m> | revive <0|1> | skill <vnum> | item <slot_mochila> <espaco_0-11>");
+		ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt start | stop | save | clear | profiles | profile <save|load> <1-10> [nomeHex] | levels <filtro0|1> <somenteMetins0|1> <-100..0> <0..100> | focus <0|1> <3..30m> | revive <0|1> | skill <vnum> [recarga_segundos] | item <slot_mochila> <espaco_0-11> [valor]");
 	}
 }

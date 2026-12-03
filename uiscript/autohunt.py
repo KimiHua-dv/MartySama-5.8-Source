@@ -26,26 +26,38 @@ def MakeValueFields(prefix, row_start_y, value):
 		column = i % SLOT_COLUMNS
 		row = i / SLOT_COLUMNS
 		field_name = "%s_value_%d" % (prefix, i)
-		fields.append({
+		value_field = {
 			"name": field_name,
 			"type": "slotbar",
 			"x": 5 + column * SLOT_STEP_X,
 			"y": row_start_y + row * SLOT_STEP_Y,
 			"width": 32,
 			"height": 16,
-			"children": (
-				{
-					"name": field_name + "_text",
-					"type": "text",
-					"x": 0,
-					"y": 1,
-					"width": 32,
-					"height": 14,
-					"text": value,
-					"horizontal_align": "center",
-				},
-			),
-		})
+		}
+		if prefix in ("skill", "potion"):
+			value_field["children"] = ({
+				"name": field_name + "_text",
+				"type": "editline",
+				"x": 0,
+				"y": 1,
+				"width": 32,
+				"height": 14,
+				"text": value,
+				"input_limit": 4,
+				"only_number": 1,
+			},)
+		else:
+			value_field["children"] = ({
+				"name": field_name + "_text",
+				"type": "text",
+				"x": 0,
+				"y": 1,
+				"width": 32,
+				"height": 14,
+				"text": value,
+				"horizontal_align": "center",
+			},)
+		fields.append(value_field)
 	return tuple(fields)
 
 def MakeSettingRow(name, text, y):
@@ -160,7 +172,7 @@ window = {
 	"x": 0,
 	"y": 0,
 	"width": 249,
-	"height": 485,
+	"height": 537,
 	"style": ("movable", "float",),
 	"align": "center",
 	"children": (
@@ -170,18 +182,31 @@ window = {
 			"x": 0,
 			"y": 0,
 			"width": 249,
-			"height": 485,
+			"height": 537,
 			"title": "Auto-Hunt",
 			"children": (
 				{
-					"name": "skills_panel",
+					"name": "profile_panel",
 					"type": "thinboard_circle",
 					"x": 10,
 					"y": 31,
 					"width": 229,
+					"height": 47,
+					"children": (
+						{"name": "profile_name_label", "type": "text", "x": 7, "y": 6, "width": 42, "height": 14, "text": "Nome"},
+						{"name": "profile_name", "type": "editline", "x": 52, "y": 4, "width": 168, "height": 18, "input_limit": 16},
+						{"name": "profile_list_label", "type": "text", "x": 7, "y": 29, "width": 42, "height": 14, "text": "Lista"},
+					),
+				},
+				{
+					"name": "skills_panel",
+					"type": "thinboard_circle",
+					"x": 10,
+					"y": 83,
+					"width": 229,
 					"height": 132,
 					"children": (
-						{"name": "skills_title", "type": "text", "x": 8, "y": 5, "text": "Habilidades"},
+				{"name": "skills_title", "type": "text", "x": 8, "y": 5, "text": "Habilidades (recarga em segundos)"},
 						{
 							"name": "skill_slots",
 							"type": "slot",
@@ -200,11 +225,11 @@ window = {
 			"name": "potions_panel",
 			"type": "thinboard_circle",
 			"x": 10,
-			"y": 168,
+			"y": 220,
 			"width": 229,
 			"height": 132,
 			"children": (
-				{"name": "potions_title", "type": "text", "x": 8, "y": 5, "text": "Poções"},
+				{"name": "potions_title", "type": "text", "x": 8, "y": 5, "text": "Poções (s / HP-SP %)"},
 				{
 					"name": "potion_slots",
 					"type": "slot",
@@ -221,7 +246,7 @@ window = {
 			"name": "settings_panel",
 			"type": "thinboard_circle",
 			"x": 10,
-			"y": 305,
+			"y": 357,
 			"width": 229,
 			"height": 132,
 			"children": (
@@ -246,7 +271,7 @@ window = {
 			"name": "save_button",
 			"type": "button",
 			"x": 11,
-			"y": 444,
+			"y": 496,
 			"width": 70,
 			"height": 21,
 			"text": "Salvar",
@@ -258,7 +283,7 @@ window = {
 			"name": "start_button",
 			"type": "button",
 			"x": 89,
-			"y": 444,
+			"y": 496,
 			"width": 70,
 			"height": 21,
 			"text": "Iniciar",
@@ -270,7 +295,7 @@ window = {
 			"name": "stop_button",
 			"type": "button",
 			"x": 167,
-			"y": 444,
+			"y": 496,
 			"width": 70,
 			"height": 21,
 			"text": "Parar",

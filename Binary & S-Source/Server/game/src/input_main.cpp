@@ -2084,7 +2084,14 @@ void CInputMain::FlyTarget(LPCHARACTER ch, const char * pcData, BYTE bHeader)
 void CInputMain::UseSkill(LPCHARACTER ch, const char * pcData)
 {
 	TPacketCGUseSkill * p = (TPacketCGUseSkill *) pcData;
-	ch->UseSkill(p->dwVnum, CHARACTER_MANAGER::instance().Find(p->dwVID));
+	LPCHARACTER victim = CHARACTER_MANAGER::instance().Find(p->dwVID);
+	const bool autoHuntActive = ch->GetAutoHunt() &&
+		ch->GetAutoHunt()->IsRunning();
+	const bool result = ch->UseSkill(p->dwVnum, victim);
+	if (autoHuntActive)
+		sys_log(0, "AUTO_HUNT skill packet: %s vnum=%u target=%u found=%d level=%d result=%d",
+			ch->GetName(), p->dwVnum, p->dwVID, victim ? 1 : 0,
+			ch->GetSkillLevel(p->dwVnum), result ? 1 : 0);
 }
 
 void CInputMain::ScriptButton(LPCHARACTER ch, const void* c_pData)

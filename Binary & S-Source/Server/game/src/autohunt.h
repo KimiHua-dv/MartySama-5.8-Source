@@ -37,8 +37,11 @@ enum EAutoHuntAction
 {
 	AUTO_HUNT_ACTION_TARGET = 0,
 	AUTO_HUNT_ACTION_USE_SKILL = 1,
-	AUTO_HUNT_ACTION_USE_ITEM = 2
+	AUTO_HUNT_ACTION_USE_ITEM = 2,
+	AUTO_HUNT_ACTION_STOP = 3
 };
+
+enum { AUTO_HUNT_PROFILE_COUNT = 10, AUTO_HUNT_PROFILE_NAME_BYTES = 16 };
 
 class CAutoHunt
 {
@@ -54,12 +57,22 @@ class CAutoHunt
 		EAutoHuntState GetState() const;
 		void SetManualTarget(LPCHARACTER victim);
 		void ClearConfiguration();
-		bool SetSkill(DWORD skillVnum);
-		bool SetItemSlot(WORD itemCell, BYTE autoHuntSlot);
+		bool SetSkill(DWORD skillVnum, DWORD cooldownSeconds = 0);
+		bool SetItemSlot(WORD itemCell, BYTE autoHuntSlot, DWORD value = 50);
+		bool ClearItemSlot(BYTE autoHuntSlot);
+		void SetSkillsEnabled(bool enabled);
+		void SetPotionsEnabled(bool enabled);
+		bool SaveConfiguration(bool resumeOnLogin);
+		void LoadConfiguration();
+	bool SaveProfile(BYTE profileIndex, const char* profileNameHex);
+	bool LoadProfile(BYTE profileIndex);
+	void SendProfileListToClient();
+		void SetResumeOnLogin(bool enabled);
 		bool SetTargetOptions(bool levelFilterEnabled, bool metinsOnly,
 			int minLevelOffset, int maxLevelOffset);
 		bool SetFocusRange(bool enabled, int rangeMeters);
 		bool SetAutoReviveEnabled(bool enabled);
+	void SyncClientState();
 
 		int OnPulse();
 
@@ -74,8 +87,13 @@ class CAutoHunt
 		DWORD m_skillNextUseTimes[12];
 		BYTE m_skillCount;
 		BYTE m_nextSkillIndex;
+		bool m_skillsEnabled;
+		bool m_potionsEnabled;
 		WORD m_itemCells[12];
+		DWORD m_itemValues[12];
 		bool m_itemUsed[12];
+		DWORD m_itemPendingUntil[12];
+		DWORD m_itemNextUseTimes[12];
 		DWORD m_dwNextActionTime;
 		bool m_levelFilterEnabled;
 		bool m_metinsOnly;
@@ -85,6 +103,9 @@ class CAutoHunt
 		int m_maxLevelOffset;
 		bool m_autoReviveEnabled;
 		DWORD m_dwNextReviveAttemptTime;
+	BYTE m_currentProfile;
+		bool PrepareConfiguredEffects(LPCHARACTER owner, DWORD now);
+		void SendConfigurationToClient(bool active);
 };
 
 #endif

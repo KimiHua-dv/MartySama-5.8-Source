@@ -857,6 +857,8 @@ void CInputLogin::Entergame(LPDESC d, const char * data)
 			ch->ChatPacket(CHAT_TYPE_NOTICE, LC_TEXT("본인의 주성 및 부성으로 돌아가시기 바랍니다."));
 		}
 	}
+	//auto_hunt: restore saved settings after login position is established.
+	ch->RestoreAutoHunt();
 }
 
 void CInputLogin::Empire(LPDESC d, const char * c_pData)

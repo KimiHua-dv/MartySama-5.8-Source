@@ -1559,6 +1559,9 @@ class GameWindow(ui.ScriptWindow):
 			self.__XMasBoom_Update()
 
 		self.interface.BUILD_OnUpdate()
+		#auto_hunt: finish restoring skill slots after the player skill table reloads on warp.
+		if self.interface.wndAutoHunt:
+			self.interface.wndAutoHunt.OnUpdate()
 
 		if app.ENABLE_PREMIUM_PRIVATE_SHOP:
 			uiPrivateShop.UpdateTitleBoard()
@@ -2008,6 +2011,8 @@ class GameWindow(ui.ScriptWindow):
 			"AUTO_PICK" : self.RecvAutoPick,
 			#auto_hunt: receive server-side running/stopped status for the window.
 			"AutoHuntStatus" : self.interface.SetAutoHuntStatus,
+			"AutoHuntConfig" : self.interface.SetAutoHuntConfig,
+			"AutoHuntProfiles" : self.interface.SetAutoHuntProfiles,
 		}
 
 		if app.ENABLE_PREMIUM_PRIVATE_SHOP:

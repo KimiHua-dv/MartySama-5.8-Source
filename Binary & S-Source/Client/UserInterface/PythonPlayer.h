@@ -437,6 +437,10 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 #endif
 		//auto_hunt
 		void SetAutoHuntTargetVID(DWORD dwVID);
+		void QueueAutoHuntSkill(DWORD dwSkillVnum);
+		void QueueAutoHuntItem(WORD wItemCell);
+		void ClearAutoHuntAction();
+		void ProcessAutoHuntAction();
 		bool UseAutoHuntSkill(DWORD dwSkillVnum);
 
 		// Party
@@ -658,6 +662,15 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 
 		// Attack
 		DWORD					m_dwAutoAttackTargetVID;
+		//auto_hunt: defer server actions until the local actor is ready to act.
+		struct SAutoHuntPendingAction
+		{
+			BYTE type;
+			DWORD value;
+			DWORD expiresAt;
+		};
+		std::deque<SAutoHuntPendingAction> m_autoHuntPendingActions;
+		DWORD					m_dwAutoHuntNextActionAttempt;
 		//auto_hunt: configured Focus range and short preview timer.
 		bool					m_bAutoHuntFocusEnabled;
 		DWORD				m_dwAutoHuntFocusRangeMeters;

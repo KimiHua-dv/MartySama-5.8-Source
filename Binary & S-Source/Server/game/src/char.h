@@ -622,6 +622,8 @@ class CHARACTER : public CEntity, public CFSM, public CHorseRider
 		LPCHARACTER			FindCharacterInView(const char * name, bool bFindPCOnly);
 		void				UpdatePacket();
 		bool StartAutoHunt();
+		CAutoHunt* CreateAutoHunt();
+		void RestoreAutoHunt();
 		void StopAutoHunt();
 		//auto_hunt
 		CAutoHunt* GetAutoHunt() const;

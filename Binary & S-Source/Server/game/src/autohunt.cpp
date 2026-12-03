@@ -23,6 +23,26 @@ static const int AUTO_HUNT_MIN_FOCUS_RANGE_METERS = 3;
 static const int AUTO_HUNT_MAX_FOCUS_RANGE_METERS = 30;
 static const long AUTO_HUNT_UNITS_PER_METER = 100;
 
+//auto_hunt: include self-only skills that apply an affect (for example Sword
+//Aura); this source's skill_proto does not mark every persistent buff as toggle.
+static bool IsAutoHuntBuffSkill(const CSkillProto* skill)
+{
+	if (!skill)
+		return false;
+
+	if (IS_SET(skill->dwFlag, SKILL_FLAG_TOGGLE))
+		return true;
+
+	return IS_SET(skill->dwFlag, SKILL_FLAG_SELFONLY) &&
+		(skill->dwAffectFlag != 0 || skill->dwAffectFlag2 != 0);
+}
+
+static bool IsAutoHuntSupportedSkill(const CSkillProto* skill)
+{
+	return skill && (IS_SET(skill->dwFlag, SKILL_FLAG_ATTACK) ||
+		IsAutoHuntBuffSkill(skill));
+}
+
 static bool IsNativeAutoRecoveryItem(DWORD vnum)
 {
 	switch (vnum)
@@ -76,6 +96,31 @@ static bool IsAutoHuntItem(LPITEM item)
 	return false;
 }
 
+static bool IsAutoHuntHealthPotion(LPITEM item)
+{
+	return item && item->GetType() == ITEM_USE &&
+		(item->GetSubType() == USE_POTION ||
+		 item->GetSubType() == USE_POTION_NODELAY);
+}
+
+static DWORD GetAutoHuntItemDefaultValue(LPITEM item)
+{
+	if (!item || IsAutoHuntHealthPotion(item))
+		return 50;
+
+	long seconds = 1;
+	if (item->GetType() == ITEM_BLEND)
+		seconds = item->GetSocket(2);
+	else if (item->GetSubType() == USE_ABILITY_UP)
+		seconds = item->GetValue(1);
+	else if (item->GetSubType() == USE_POTION_CONTINUE)
+		seconds = item->GetValue(2);
+	else if (item->GetSubType() == USE_AFFECT)
+		seconds = item->GetValue(3);
+
+	return static_cast<DWORD>(MAX(1, MIN(3600, seconds)));
+}
+
 static bool HasAutoHuntItemAffect(LPCHARACTER owner, LPITEM item)
 {
 	if (!owner || !item)
@@ -119,27 +164,26 @@ static bool HasAutoHuntItemAffect(LPCHARACTER owner, LPITEM item)
 	return false;
 }
 
-static bool NeedsAutoHuntItem(LPCHARACTER owner, LPITEM item, bool alreadyUsed)
+static bool NeedsAutoHuntItem(LPCHARACTER owner, LPITEM item,
+	bool alreadyUsed, DWORD value)
 {
 	if (!owner || !item || alreadyUsed || HasAutoHuntItemAffect(owner, item))
 		return false;
 	if (item->GetType() == ITEM_BLEND)
 		return true;
 
-	if (item->GetType() == ITEM_USE &&
-		(item->GetSubType() == USE_POTION ||
-		 item->GetSubType() == USE_POTION_NODELAY))
+	if (IsAutoHuntHealthPotion(item))
 	{
 		return (item->GetValue(0) != 0 &&
-			owner->GetHP() * 100 <= owner->GetMaxHP() * 50) ||
+			owner->GetHP() * 100 <= owner->GetMaxHP() * value) ||
 			(item->GetValue(1) != 0 &&
-			owner->GetSP() * 100 <= owner->GetMaxSP() * 50) ||
+			owner->GetSP() * 100 <= owner->GetMaxSP() * value) ||
 			(item->GetSubType() == USE_POTION_NODELAY &&
 			 item->GetValue(3) != 0 &&
-			 owner->GetHP() * 100 <= owner->GetMaxHP() * 50) ||
+			 owner->GetHP() * 100 <= owner->GetMaxHP() * value) ||
 			(item->GetSubType() == USE_POTION_NODELAY &&
 			 item->GetValue(4) != 0 &&
-			 owner->GetSP() * 100 <= owner->GetMaxSP() * 50);
+			 owner->GetSP() * 100 <= owner->GetMaxSP() * value);
 	}
 
 	// Buffs and one-use survival items are only sent when their effect is absent.
@@ -263,6 +307,8 @@ CAutoHunt::CAutoHunt(CHARACTER* owner)
 	  m_manualTargetVID(0),
 	  m_skillCount(0),
 	  m_nextSkillIndex(0),
+	  m_skillsEnabled(false),
+	  m_potionsEnabled(false),
 	  m_dwNextActionTime(0),
 	  m_levelFilterEnabled(false),
 	  m_metinsOnly(false),
@@ -271,14 +317,20 @@ CAutoHunt::CAutoHunt(CHARACTER* owner)
 	  m_minLevelOffset(-15),
 	  m_maxLevelOffset(15),
 	  m_autoReviveEnabled(false),
-	  m_dwNextReviveAttemptTime(0)
+	  m_dwNextReviveAttemptTime(0),
+	  m_currentProfile(0)
 {
 	memset(m_skillVnums, 0, sizeof(m_skillVnums));
 	memset(m_skillCooldowns, 0, sizeof(m_skillCooldowns));
 	memset(m_skillNextUseTimes, 0, sizeof(m_skillNextUseTimes));
 	for (BYTE i = 0; i < 12; ++i)
+	{
 		m_itemCells[i] = WORD(-1);
+		m_itemValues[i] = 50;
+	}
 	memset(m_itemUsed, 0, sizeof(m_itemUsed));
+	memset(m_itemPendingUntil, 0, sizeof(m_itemPendingUntil));
+	memset(m_itemNextUseTimes, 0, sizeof(m_itemNextUseTimes));
 	m_owner = owner;
 }
 
@@ -299,9 +351,14 @@ bool CAutoHunt::Start()
 	RefreshSubscription();
 
 	if (m_event)
+	{
+		SaveConfiguration(true);
 		return true;
+	}
 
 	memset(m_itemUsed, 0, sizeof(m_itemUsed));
+	memset(m_itemPendingUntil, 0, sizeof(m_itemPendingUntil));
+	memset(m_itemNextUseTimes, 0, sizeof(m_itemNextUseTimes));
 	m_dwNextActionTime = 0;
 
 	auto_hunt_event_info* info =
@@ -317,7 +374,639 @@ bool CAutoHunt::Start()
 		return false;
 	}
 
+	SaveConfiguration(true);
+	sys_log(0, "AUTO_HUNT start: %s premium=%d skills=%u skills_on=%d items_on=%d",
+		owner->GetName(), HasActiveSubscription() ? 1 : 0, m_skillCount,
+		m_skillsEnabled ? 1 : 0, m_potionsEnabled ? 1 : 0);
 	return true;
+}
+
+bool CAutoHunt::ClearItemSlot(BYTE autoHuntSlot)
+{
+	LPCHARACTER owner = m_owner;
+	if (!owner || !owner->IsPC() || autoHuntSlot >= 12)
+		return false;
+
+	m_itemCells[autoHuntSlot] = WORD(-1);
+	m_itemValues[autoHuntSlot] = 50;
+	m_itemUsed[autoHuntSlot] = false;
+	m_itemPendingUntil[autoHuntSlot] = 0;
+	m_itemNextUseTimes[autoHuntSlot] = 0;
+	char profileFlag[64];
+	snprintf(profileFlag, sizeof(profileFlag), "ah.p%u.i%u",
+		static_cast<unsigned>(m_currentProfile),
+		static_cast<unsigned>(autoHuntSlot));
+	owner->SetQuestFlag(profileFlag, 0);
+	snprintf(profileFlag, sizeof(profileFlag), "ah.p%u.v%u",
+		static_cast<unsigned>(m_currentProfile),
+		static_cast<unsigned>(autoHuntSlot));
+	owner->SetQuestFlag(profileFlag, 50);
+	SaveConfiguration(IsRunning());
+	SendConfigurationToClient(IsRunning());
+	return true;
+}
+
+bool CAutoHunt::SaveConfiguration(bool resumeOnLogin)
+{
+	LPCHARACTER owner = m_owner;
+	if (!owner || !owner->IsPC())
+		return false;
+
+	owner->SetQuestFlag("auto_hunt.saved", 1);
+	owner->SetQuestFlag("auto_hunt.resume", resumeOnLogin ? 1 : 0);
+	owner->SetQuestFlag("auto_hunt.skills_enabled", m_skillsEnabled ? 1 : 0);
+	owner->SetQuestFlag("auto_hunt.potions_enabled", m_potionsEnabled ? 1 : 0);
+	owner->SetQuestFlag("auto_hunt.level_filter", m_levelFilterEnabled ? 1 : 0);
+	owner->SetQuestFlag("auto_hunt.metins_only", m_metinsOnly ? 1 : 0);
+	owner->SetQuestFlag("auto_hunt.min_level", m_minLevelOffset);
+	owner->SetQuestFlag("auto_hunt.max_level", m_maxLevelOffset);
+	owner->SetQuestFlag("auto_hunt.focus", m_focusEnabled ? 1 : 0);
+	owner->SetQuestFlag("auto_hunt.focus_range", m_focusRangeMeters);
+	owner->SetQuestFlag("auto_hunt.revive", m_autoReviveEnabled ? 1 : 0);
+	owner->SetQuestFlag("auto_hunt.item_value_version", 2);
+
+	char flagName[64];
+	for (BYTE i = 0; i < 12; ++i)
+	{
+		snprintf(flagName, sizeof(flagName), "auto_hunt.skill.%u", i);
+		owner->SetQuestFlag(flagName, i < m_skillCount ?
+			static_cast<int>(m_skillVnums[i]) : 0);
+
+		snprintf(flagName, sizeof(flagName),
+			"auto_hunt.skill_cooldown.%u", i);
+		owner->SetQuestFlag(flagName, i < m_skillCount ?
+			static_cast<int>(m_skillCooldowns[i] / 1000) : 0);
+
+		snprintf(flagName, sizeof(flagName), "auto_hunt.item.%u", i);
+		owner->SetQuestFlag(flagName,
+			m_itemCells[i] == WORD(-1) ? 0 : m_itemCells[i] + 1);
+		snprintf(flagName, sizeof(flagName), "auto_hunt.item_value.%u", i);
+		owner->SetQuestFlag(flagName, static_cast<int>(m_itemValues[i]));
+	}
+
+	sys_log(0, "AUTO_HUNT save: %s skills=%u skills_on=%d items_on=%d resume=%d",
+		owner->GetName(), m_skillCount, m_skillsEnabled ? 1 : 0,
+		m_potionsEnabled ? 1 : 0, resumeOnLogin ? 1 : 0);
+
+	return true;
+}
+
+static void MakeAutoHuntProfileFlag(char* flagName, size_t flagNameSize,
+	BYTE profileIndex, const char* suffix)
+{
+	snprintf(flagName, flagNameSize, "ah.p%u.%s",
+		static_cast<unsigned>(profileIndex), suffix);
+}
+
+static int AutoHuntHexValue(char value)
+{
+	if (value >= '0' && value <= '9')
+		return value - '0';
+	if (value >= 'a' && value <= 'f')
+		return value - 'a' + 10;
+	if (value >= 'A' && value <= 'F')
+		return value - 'A' + 10;
+	return -1;
+}
+
+bool CAutoHunt::SaveProfile(BYTE profileIndex, const char* profileNameHex)
+{
+	LPCHARACTER owner = m_owner;
+	if (!owner || !owner->IsPC() || !owner->GetDesc() ||
+		profileIndex >= AUTO_HUNT_PROFILE_COUNT || IsRunning() ||
+		!profileNameHex)
+		return false;
+
+	const size_t nameHexLength = strlen(profileNameHex);
+	if (nameHexLength == 0 || nameHexLength > AUTO_HUNT_PROFILE_NAME_BYTES * 2 ||
+		(nameHexLength & 1) != 0)
+		return false;
+	for (size_t i = 0; i < nameHexLength; i += 2)
+	{
+		const int high = AutoHuntHexValue(profileNameHex[i]);
+		const int low = AutoHuntHexValue(profileNameHex[i + 1]);
+		const int byteValue = high * 16 + low;
+		if (high < 0 || low < 0 || byteValue < 32 || byteValue == 127)
+			return false;
+	}
+
+	if (!SaveConfiguration(false))
+		return false;
+
+	m_currentProfile = profileIndex;
+	owner->SetQuestFlag("ah.current", m_currentProfile);
+
+	char flagName[96];
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"skills_enabled");
+	owner->SetQuestFlag(flagName, m_skillsEnabled ? 1 : 0);
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"potions_enabled");
+	owner->SetQuestFlag(flagName, m_potionsEnabled ? 1 : 0);
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"level_filter");
+	owner->SetQuestFlag(flagName, m_levelFilterEnabled ? 1 : 0);
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"metins_only");
+	owner->SetQuestFlag(flagName, m_metinsOnly ? 1 : 0);
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"min_level");
+	owner->SetQuestFlag(flagName, m_minLevelOffset);
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"max_level");
+	owner->SetQuestFlag(flagName, m_maxLevelOffset);
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"focus");
+	owner->SetQuestFlag(flagName, m_focusEnabled ? 1 : 0);
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"focus_range");
+	owner->SetQuestFlag(flagName, m_focusRangeMeters);
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"revive");
+	owner->SetQuestFlag(flagName, m_autoReviveEnabled ? 1 : 0);
+
+	for (BYTE i = 0; i < 12; ++i)
+	{
+		snprintf(flagName, sizeof(flagName), "ah.p%u.s%u", profileIndex, i);
+		owner->SetQuestFlag(flagName,
+			i < m_skillCount ? static_cast<int>(m_skillVnums[i]) : 0);
+
+		snprintf(flagName, sizeof(flagName), "ah.p%u.c%u", profileIndex, i);
+		owner->SetQuestFlag(flagName, i < m_skillCount
+			? static_cast<int>(m_skillCooldowns[i] / 1000) : 0);
+
+		snprintf(flagName, sizeof(flagName), "ah.p%u.i%u", profileIndex, i);
+		owner->SetQuestFlag(flagName,
+			m_itemCells[i] == WORD(-1) ? 0 : m_itemCells[i] + 1);
+		snprintf(flagName, sizeof(flagName), "ah.p%u.v%u", profileIndex, i);
+		owner->SetQuestFlag(flagName, static_cast<int>(m_itemValues[i]));
+	}
+	snprintf(flagName, sizeof(flagName), "ah.p%u.vver", profileIndex);
+	owner->SetQuestFlag(flagName, 2);
+
+	snprintf(flagName, sizeof(flagName), "ah.p%u.nl", profileIndex);
+	owner->SetQuestFlag(flagName, static_cast<int>(nameHexLength / 2));
+	for (BYTE i = 0; i < AUTO_HUNT_PROFILE_NAME_BYTES; ++i)
+	{
+		int byteValue = 0;
+		if (i < nameHexLength / 2)
+			byteValue = AutoHuntHexValue(profileNameHex[i * 2]) * 16 +
+				AutoHuntHexValue(profileNameHex[i * 2 + 1]);
+		snprintf(flagName, sizeof(flagName), "ah.p%u.n%u", profileIndex, i);
+		owner->SetQuestFlag(flagName, byteValue);
+	}
+	snprintf(flagName, sizeof(flagName), "ah.p%u.saved", profileIndex);
+	owner->SetQuestFlag(flagName, 1);
+
+	sys_log(0, "AUTO_HUNT profile saved: %s profile=%u skills=%u items_on=%d",
+		owner->GetName(), profileIndex + 1, m_skillCount,
+		m_potionsEnabled ? 1 : 0);
+	SendProfileListToClient();
+	return true;
+}
+
+bool CAutoHunt::LoadProfile(BYTE profileIndex)
+{
+	LPCHARACTER owner = m_owner;
+	if (!owner || !owner->IsPC() || !owner->GetDesc() ||
+		profileIndex >= AUTO_HUNT_PROFILE_COUNT || IsRunning())
+		return false;
+
+	char flagName[96];
+	snprintf(flagName, sizeof(flagName), "ah.p%u.saved", profileIndex);
+	if (!owner->GetQuestFlag(flagName))
+		return false;
+
+	int value;
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"skills_enabled");
+	m_skillsEnabled = owner->GetQuestFlag(flagName) != 0;
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"potions_enabled");
+	m_potionsEnabled = owner->GetQuestFlag(flagName) != 0;
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"level_filter");
+	m_levelFilterEnabled = owner->GetQuestFlag(flagName) != 0;
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"metins_only");
+	m_metinsOnly = owner->GetQuestFlag(flagName) != 0;
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"min_level");
+	m_minLevelOffset = MAX(-100, MIN(0, owner->GetQuestFlag(flagName)));
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"max_level");
+	m_maxLevelOffset = MAX(0, MIN(100, owner->GetQuestFlag(flagName)));
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"focus");
+	m_focusEnabled = owner->GetQuestFlag(flagName) != 0;
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"focus_range");
+	m_focusRangeMeters = MAX(AUTO_HUNT_MIN_FOCUS_RANGE_METERS,
+		MIN(AUTO_HUNT_MAX_FOCUS_RANGE_METERS,
+			owner->GetQuestFlag(flagName)));
+	MakeAutoHuntProfileFlag(flagName, sizeof(flagName), profileIndex,
+		"revive");
+	m_autoReviveEnabled = owner->GetQuestFlag(flagName) != 0 &&
+		HasActiveSubscription();
+	snprintf(flagName, sizeof(flagName), "ah.p%u.vver", profileIndex);
+	const int profileItemValueVersion = owner->GetQuestFlag(flagName);
+
+	memset(m_skillVnums, 0, sizeof(m_skillVnums));
+	memset(m_skillCooldowns, 0, sizeof(m_skillCooldowns));
+	memset(m_skillNextUseTimes, 0, sizeof(m_skillNextUseTimes));
+	m_skillCount = 0;
+	m_nextSkillIndex = 0;
+	for (BYTE i = 0; i < 12; ++i)
+	{
+		snprintf(flagName, sizeof(flagName), "ah.p%u.s%u", profileIndex, i);
+		const int storedSkill = owner->GetQuestFlag(flagName);
+		if (storedSkill <= 0 || storedSkill >= SKILL_MAX_NUM ||
+			!owner->CanUseSkill(storedSkill) ||
+			owner->GetSkillLevel(storedSkill) == 0)
+			continue;
+
+		CSkillProto* skill = CSkillManager::instance().Get(storedSkill);
+		if (!IsAutoHuntSupportedSkill(skill))
+			continue;
+
+		const BYTE skillIndex = m_skillCount++;
+		m_skillVnums[skillIndex] = storedSkill;
+		const float skillPower = 1.0f * owner->GetSkillPower(storedSkill) *
+			skill->bMaxLevel / 100;
+		skill->kCooldownPoly.SetVar("k", skillPower);
+		const int baseCooldown = static_cast<int>(skill->kCooldownPoly.Eval());
+		const int calculatedCooldown = baseCooldown > 0
+			? owner->ComputeCooltime(baseCooldown * 1000) : 0;
+		snprintf(flagName, sizeof(flagName), "ah.p%u.c%u", profileIndex, i);
+		value = owner->GetQuestFlag(flagName);
+		m_skillCooldowns[skillIndex] = value > 0 && value <= 3600
+			? static_cast<DWORD>(value) * 1000
+			: calculatedCooldown > 0
+			? static_cast<DWORD>(calculatedCooldown) : 1000;
+	}
+
+	for (BYTE i = 0; i < 12; ++i)
+	{
+		snprintf(flagName, sizeof(flagName), "ah.p%u.i%u", profileIndex, i);
+		const int storedCell = owner->GetQuestFlag(flagName);
+		m_itemCells[i] = storedCell > 0 && storedCell <= INVENTORY_MAX_NUM
+			? static_cast<WORD>(storedCell - 1) : WORD(-1);
+		snprintf(flagName, sizeof(flagName), "ah.p%u.v%u", profileIndex, i);
+		value = owner->GetQuestFlag(flagName);
+		LPITEM configuredItem = m_itemCells[i] == WORD(-1) ? NULL :
+			owner->GetItem(TItemPos(INVENTORY, m_itemCells[i]));
+		m_itemValues[i] = value > 0
+			? static_cast<DWORD>(MIN(3600, value))
+			: GetAutoHuntItemDefaultValue(configuredItem);
+		if (profileItemValueVersion < 2 && value == 50 &&
+			configuredItem && !IsAutoHuntHealthPotion(configuredItem))
+			m_itemValues[i] = GetAutoHuntItemDefaultValue(configuredItem);
+		owner->SetQuestFlag(flagName, static_cast<int>(m_itemValues[i]));
+		m_itemNextUseTimes[i] = 0;
+	}
+	snprintf(flagName, sizeof(flagName), "ah.p%u.vver", profileIndex);
+	owner->SetQuestFlag(flagName, 2);
+	memset(m_itemUsed, 0, sizeof(m_itemUsed));
+	memset(m_itemPendingUntil, 0, sizeof(m_itemPendingUntil));
+	m_dwNextActionTime = 0;
+	m_currentProfile = profileIndex;
+	owner->SetQuestFlag("ah.current", m_currentProfile);
+
+	if (!SaveConfiguration(false))
+		return false;
+
+	sys_log(0, "AUTO_HUNT profile loaded: %s profile=%u skills=%u items_on=%d",
+		owner->GetName(), profileIndex + 1, m_skillCount,
+		m_potionsEnabled ? 1 : 0);
+	SendConfigurationToClient(false);
+	SendProfileListToClient();
+	return true;
+}
+
+void CAutoHunt::SendProfileListToClient()
+{
+	LPCHARACTER owner = m_owner;
+	if (!owner || !owner->GetDesc())
+		return;
+
+	int savedMask = 0;
+	char flagName[64];
+	for (BYTE i = 0; i < AUTO_HUNT_PROFILE_COUNT; ++i)
+	{
+		snprintf(flagName, sizeof(flagName), "ah.p%u.saved", i);
+		if (owner->GetQuestFlag(flagName))
+			savedMask |= (1 << i);
+	}
+
+	char command[1024];
+	int length = snprintf(command, sizeof(command), "AutoHuntProfiles %u %d",
+		static_cast<unsigned>(m_currentProfile), savedMask);
+	if (length < 0 || static_cast<size_t>(length) >= sizeof(command))
+		return;
+	for (BYTE profileIndex = 0; profileIndex < AUTO_HUNT_PROFILE_COUNT;
+		++profileIndex)
+	{
+		char nameHex[AUTO_HUNT_PROFILE_NAME_BYTES * 2 + 1];
+		size_t hexLength = 0;
+		if (savedMask & (1 << profileIndex))
+		{
+			snprintf(flagName, sizeof(flagName), "ah.p%u.nl", profileIndex);
+			const int nameLength = MAX(0, MIN(AUTO_HUNT_PROFILE_NAME_BYTES,
+				owner->GetQuestFlag(flagName)));
+			if (nameLength == 0)
+			{
+				char defaultName[16];
+				snprintf(defaultName, sizeof(defaultName), "Perfil %u",
+					static_cast<unsigned>(profileIndex + 1));
+				for (size_t i = 0; defaultName[i]; ++i)
+				{
+					const BYTE byteValue = static_cast<BYTE>(defaultName[i]);
+					static const char hexDigits[] = "0123456789abcdef";
+					nameHex[hexLength++] = hexDigits[(byteValue >> 4) & 0x0f];
+					nameHex[hexLength++] = hexDigits[byteValue & 0x0f];
+				}
+			}
+			for (int i = 0; i < nameLength; ++i)
+			{
+				snprintf(flagName, sizeof(flagName), "ah.p%u.n%d",
+					profileIndex, i);
+				const int byteValue = MAX(0, MIN(255,
+					owner->GetQuestFlag(flagName)));
+				static const char hexDigits[] = "0123456789abcdef";
+				nameHex[hexLength++] = hexDigits[(byteValue >> 4) & 0x0f];
+				nameHex[hexLength++] = hexDigits[byteValue & 0x0f];
+			}
+		}
+		nameHex[hexLength] = '\0';
+		const int written = snprintf(command + length, sizeof(command) - length,
+			" %s", hexLength ? nameHex : "-");
+		if (written < 0 || static_cast<size_t>(length + written) >= sizeof(command))
+			return;
+		length += written;
+	}
+	owner->ChatPacket(CHAT_TYPE_COMMAND, "%s", command);
+}
+
+void CAutoHunt::SetResumeOnLogin(bool enabled)
+{
+	LPCHARACTER owner = m_owner;
+	if (owner && owner->IsPC())
+		owner->SetQuestFlag("auto_hunt.resume", enabled ? 1 : 0);
+}
+
+void CAutoHunt::SendConfigurationToClient(bool active)
+{
+	LPCHARACTER owner = m_owner;
+	if (!owner || !owner->GetDesc())
+		return;
+
+	char command[512];
+	int length = snprintf(command, sizeof(command),
+		"AutoHuntConfig %d %d %d %d %d %d %d %d %d %d",
+		active ? 1 : 0,
+		m_skillsEnabled ? 1 : 0,
+		m_potionsEnabled ? 1 : 0,
+		m_levelFilterEnabled ? 1 : 0,
+		m_metinsOnly ? 1 : 0,
+		m_minLevelOffset,
+		m_maxLevelOffset,
+		m_focusEnabled ? 1 : 0,
+		m_focusRangeMeters,
+		m_autoReviveEnabled ? 1 : 0);
+	if (length < 0 || static_cast<size_t>(length) >= sizeof(command))
+		return;
+
+	for (BYTE i = 0; i < 12; ++i)
+	{
+		const int written = snprintf(command + length,
+			sizeof(command) - length, " %u",
+			i < m_skillCount ? m_skillVnums[i] : 0);
+		if (written < 0 || static_cast<size_t>(length + written) >= sizeof(command))
+			return;
+		length += written;
+	}
+
+	for (BYTE i = 0; i < 12; ++i)
+	{
+		const int cooldownSeconds = i < m_skillCount
+			? static_cast<int>(m_skillCooldowns[i] / 1000) : 0;
+		const int written = snprintf(command + length,
+			sizeof(command) - length, " %d", cooldownSeconds);
+		if (written < 0 || static_cast<size_t>(length + written) >= sizeof(command))
+			return;
+		length += written;
+	}
+
+	for (BYTE i = 0; i < 12; ++i)
+	{
+		const int cellValue = m_itemCells[i] == WORD(-1)
+			? 0 : m_itemCells[i] + 1;
+		const int written = snprintf(command + length,
+			sizeof(command) - length, " %d", cellValue);
+		if (written < 0 || static_cast<size_t>(length + written) >= sizeof(command))
+			return;
+		length += written;
+	}
+
+	for (BYTE i = 0; i < 12; ++i)
+	{
+		const int written = snprintf(command + length,
+			sizeof(command) - length, " %u", m_itemValues[i]);
+		if (written < 0 || static_cast<size_t>(length + written) >= sizeof(command))
+			return;
+		length += written;
+	}
+
+	owner->ChatPacket(CHAT_TYPE_COMMAND, "%s", command);
+	sys_log(0, "AUTO_HUNT config sent: %s active=%d skills=%u skills_on=%d items_on=%d",
+		owner->GetName(), active ? 1 : 0, m_skillCount,
+		m_skillsEnabled ? 1 : 0, m_potionsEnabled ? 1 : 0);
+}
+
+void CAutoHunt::SyncClientState()
+{
+	LPCHARACTER owner = m_owner;
+	if (!owner || !owner->GetDesc() || !m_event)
+		return;
+
+	m_targetVID = 0;
+	m_manualTargetVID = 0;
+	m_state = AUTO_HUNT_SEARCHING;
+	SendConfigurationToClient(true);
+	owner->ChatPacket(CHAT_TYPE_COMMAND, "AutoHuntStatus 1");
+	sys_log(0, "AUTO_HUNT client state synchronized after warp: %s skills=%u",
+		owner->GetName(), m_skillCount);
+}
+
+void CAutoHunt::LoadConfiguration()
+{
+	LPCHARACTER owner = m_owner;
+	if (!owner || !owner->IsPC() || !owner->GetDesc() ||
+		owner->GetQuestFlag("auto_hunt.saved") == 0)
+		return;
+
+	RefreshSubscription();
+	m_skillsEnabled = owner->GetQuestFlag("auto_hunt.skills_enabled") != 0;
+	m_potionsEnabled = owner->GetQuestFlag("auto_hunt.potions_enabled") != 0;
+	m_levelFilterEnabled = owner->GetQuestFlag("auto_hunt.level_filter") != 0;
+	m_metinsOnly = owner->GetQuestFlag("auto_hunt.metins_only") != 0;
+	m_minLevelOffset = MAX(-100, MIN(0,
+		owner->GetQuestFlag("auto_hunt.min_level")));
+	m_maxLevelOffset = MAX(0, MIN(100,
+		owner->GetQuestFlag("auto_hunt.max_level")));
+	m_focusEnabled = owner->GetQuestFlag("auto_hunt.focus") != 0;
+	m_focusRangeMeters = MAX(AUTO_HUNT_MIN_FOCUS_RANGE_METERS,
+		MIN(AUTO_HUNT_MAX_FOCUS_RANGE_METERS,
+			owner->GetQuestFlag("auto_hunt.focus_range")));
+	m_autoReviveEnabled = owner->GetQuestFlag("auto_hunt.revive") != 0;
+
+	memset(m_skillVnums, 0, sizeof(m_skillVnums));
+	memset(m_skillCooldowns, 0, sizeof(m_skillCooldowns));
+	memset(m_skillNextUseTimes, 0, sizeof(m_skillNextUseTimes));
+	m_skillCount = 0;
+	m_nextSkillIndex = 0;
+	char flagName[64];
+	for (BYTE i = 0; i < 12; ++i)
+	{
+		snprintf(flagName, sizeof(flagName), "auto_hunt.skill.%u", i);
+		const int storedSkill = owner->GetQuestFlag(flagName);
+		if (storedSkill <= 0 || storedSkill >= SKILL_MAX_NUM ||
+			owner->GetSkillLevel(storedSkill) == 0)
+			continue;
+
+		CSkillProto* skill = CSkillManager::instance().Get(storedSkill);
+		if (!IsAutoHuntSupportedSkill(skill))
+			continue;
+
+		const BYTE skillIndex = m_skillCount++;
+		m_skillVnums[skillIndex] = storedSkill;
+		const float skillPower = 1.0f * owner->GetSkillPower(storedSkill) *
+			skill->bMaxLevel / 100;
+		skill->kCooldownPoly.SetVar("k", skillPower);
+		const int baseCooldown = static_cast<int>(skill->kCooldownPoly.Eval());
+		const int calculatedCooldown = baseCooldown > 0
+			? owner->ComputeCooltime(baseCooldown * 1000) : 0;
+		const DWORD defaultCooldown = calculatedCooldown > 0
+			? static_cast<DWORD>(calculatedCooldown) : 1000;
+		snprintf(flagName, sizeof(flagName),
+			"auto_hunt.skill_cooldown.%u", i);
+		const int storedCooldown = owner->GetQuestFlag(flagName);
+		m_skillCooldowns[skillIndex] = storedCooldown > 0 && storedCooldown <= 3600
+			? static_cast<DWORD>(storedCooldown) * 1000
+			: defaultCooldown;
+	}
+
+	const int itemValueVersion =
+		owner->GetQuestFlag("auto_hunt.item_value_version");
+	for (BYTE i = 0; i < 12; ++i)
+	{
+		snprintf(flagName, sizeof(flagName), "auto_hunt.item.%u", i);
+		const int storedCell = owner->GetQuestFlag(flagName);
+		m_itemCells[i] = storedCell > 0 && storedCell <= INVENTORY_MAX_NUM
+			? static_cast<WORD>(storedCell - 1) : WORD(-1);
+		snprintf(flagName, sizeof(flagName), "auto_hunt.item_value.%u", i);
+		const int storedValue = owner->GetQuestFlag(flagName);
+		LPITEM configuredItem = m_itemCells[i] == WORD(-1) ? NULL :
+			owner->GetItem(TItemPos(INVENTORY, m_itemCells[i]));
+		m_itemValues[i] = storedValue > 0
+			? static_cast<DWORD>(MIN(3600, storedValue))
+			: GetAutoHuntItemDefaultValue(configuredItem);
+		if (itemValueVersion < 2 && storedValue == 50 && configuredItem &&
+			!IsAutoHuntHealthPotion(configuredItem))
+			m_itemValues[i] = GetAutoHuntItemDefaultValue(configuredItem);
+		owner->SetQuestFlag(flagName, static_cast<int>(m_itemValues[i]));
+		m_itemNextUseTimes[i] = 0;
+	}
+	owner->SetQuestFlag("auto_hunt.item_value_version", 2);
+	memset(m_itemUsed, 0, sizeof(m_itemUsed));
+	memset(m_itemPendingUntil, 0, sizeof(m_itemPendingUntil));
+	m_dwNextActionTime = 0;
+
+	const int storedProfile = owner->GetQuestFlag("ah.current");
+	m_currentProfile = storedProfile >= 0 &&
+		storedProfile < AUTO_HUNT_PROFILE_COUNT
+		? static_cast<BYTE>(storedProfile) : 0;
+	const bool resume = owner->GetQuestFlag("auto_hunt.resume") != 0;
+	sys_log(0, "AUTO_HUNT load: %s skills=%u skills_on=%d items_on=%d resume=%d",
+		owner->GetName(), m_skillCount, m_skillsEnabled ? 1 : 0,
+		m_potionsEnabled ? 1 : 0, resume ? 1 : 0);
+	SendConfigurationToClient(resume);
+	SendProfileListToClient();
+	if (resume)
+		Start();
+}
+
+//auto_hunt: activate configured toggle buffs and blend effects before combat.
+bool CAutoHunt::PrepareConfiguredEffects(LPCHARACTER owner, DWORD now)
+{
+	if (!owner || !HasActiveSubscription())
+		return false;
+
+	bool waitingForSkillBuff = false;
+	for (BYTE i = 0; m_skillsEnabled && i < m_skillCount; ++i)
+	{
+		const DWORD skillVnum = m_skillVnums[i];
+		CSkillProto* skill = CSkillManager::instance().Get(skillVnum);
+		if (!IsAutoHuntBuffSkill(skill) ||
+			owner->FindAffect(skillVnum))
+			continue;
+
+		// A removed or no-longer-usable skill must not block hunting forever.
+		if (!owner->CanUseSkill(skillVnum) ||
+			owner->GetSkillLevel(skillVnum) == 0)
+			continue;
+
+		waitingForSkillBuff = true;
+		if ((m_skillNextUseTimes[i] && now < m_skillNextUseTimes[i]) ||
+			now < m_dwNextActionTime)
+			continue;
+
+		SendAutoHuntAction(owner, 0, AUTO_HUNT_ACTION_USE_SKILL, skillVnum);
+		sys_log(0, "AUTO_HUNT prepare skill: %s vnum=%u",
+			owner->GetName(), skillVnum);
+		// The client queues this request until it can act. Use the same
+		// player-configured cooldown as regular skill requests; the affect check
+		// above prevents a toggle buff from being activated twice.
+		m_skillNextUseTimes[i] = now + m_skillCooldowns[i];
+		m_dwNextActionTime = now + 1000;
+		return true;
+	}
+
+	bool waitingForBlend = false;
+	for (BYTE i = 0; m_potionsEnabled && i < 12; ++i)
+	{
+		if (m_itemCells[i] == WORD(-1))
+			continue;
+
+		LPITEM item = owner->GetItem(TItemPos(INVENTORY, m_itemCells[i]));
+		if (!IsAutoHuntItem(item) || item->GetType() != ITEM_BLEND ||
+			!NeedsAutoHuntItem(owner, item, m_itemUsed[i], m_itemValues[i]))
+			continue;
+
+		if (now < m_itemPendingUntil[i])
+		{
+			waitingForBlend = true;
+			continue;
+		}
+		if (now < m_itemNextUseTimes[i])
+			continue;
+		waitingForBlend = true;
+		if (now < m_dwNextActionTime)
+			continue;
+
+		SendAutoHuntAction(owner, 0, AUTO_HUNT_ACTION_USE_ITEM,
+			0, m_itemCells[i]);
+		sys_log(0, "AUTO_HUNT prepare blend: %s cell=%u vnum=%u",
+			owner->GetName(), m_itemCells[i], item->GetVnum());
+		m_itemPendingUntil[i] = now + 5000;
+		m_itemNextUseTimes[i] = now + m_itemValues[i] * 1000;
+		m_dwNextActionTime = now + 1000;
+		return true;
+	}
+
+	// Don't let the first attack (or post-revive attacks) begin until each
+	// usable configured toggle buff and blend effect is active on the server.
+	return waitingForSkillBuff || waitingForBlend;
 }
 
 int CAutoHunt::OnPulse()
@@ -326,7 +1015,7 @@ int CAutoHunt::OnPulse()
 
 	if (!owner || !owner->IsPC() || !owner->GetDesc())
 	{
-		SendAutoHuntAction(owner, 0);
+		SendAutoHuntAction(owner, 0, AUTO_HUNT_ACTION_STOP);
 		m_event = NULL;
 		m_targetVID = 0;
 		m_state = AUTO_HUNT_STOPPED;
@@ -337,9 +1026,11 @@ int CAutoHunt::OnPulse()
 	{
 		if (m_state != AUTO_HUNT_PAUSED)
 		{
-			SendAutoHuntAction(owner, 0);
+			SendAutoHuntAction(owner, 0, AUTO_HUNT_ACTION_STOP);
 			m_targetVID = 0;
 			m_state = AUTO_HUNT_PAUSED;
+			memset(m_itemPendingUntil, 0, sizeof(m_itemPendingUntil));
+			memset(m_itemNextUseTimes, 0, sizeof(m_itemNextUseTimes));
 		}
 
 		if (m_autoReviveEnabled && HasActiveSubscription() &&
@@ -361,7 +1052,7 @@ int CAutoHunt::OnPulse()
 		}
 
 		owner->ChatPacket(CHAT_TYPE_COMMAND, "AutoHuntStatus 0");
-		SendAutoHuntAction(owner, 0);
+		SendAutoHuntAction(owner, 0, AUTO_HUNT_ACTION_STOP);
 		m_event = NULL;
 		m_targetVID = 0;
 		m_state = AUTO_HUNT_STOPPED;
@@ -370,13 +1061,33 @@ int CAutoHunt::OnPulse()
 
 	m_dwNextReviveAttemptTime = 0;
 
-	if (owner->IsStun() ||
-		owner->IsObserverMode() || owner->IsWarping() ||
-		!owner->CanMove())
+	if (owner->IsWarping())
+	{
+		if (m_state != AUTO_HUNT_PAUSED)
+		{
+			SendAutoHuntAction(owner, 0, AUTO_HUNT_ACTION_STOP);
+			m_targetVID = 0;
+			m_manualTargetVID = 0;
+			m_state = AUTO_HUNT_PAUSED;
+		}
+		return PASSES_PER_SEC(1);
+	}
+
+	//auto_hunt: warp/revive clears client skill state; restore saved UI data and
+	//resume status once the same server-side event sees the character again.
+	if (m_state == AUTO_HUNT_PAUSED)
+	{
+		SendConfigurationToClient(true);
+		owner->ChatPacket(CHAT_TYPE_COMMAND, "AutoHuntStatus 1");
+		sys_log(0, "AUTO_HUNT resume after pause: %s skills=%u", owner->GetName(),
+			m_skillCount);
+	}
+
+	if (owner->IsStun() || owner->IsObserverMode() || !owner->CanMove())
 	{
 		if (owner && owner->GetDesc())
 			owner->ChatPacket(CHAT_TYPE_COMMAND, "AutoHuntStatus 0");
-		SendAutoHuntAction(owner, 0);
+		SendAutoHuntAction(owner, 0, AUTO_HUNT_ACTION_STOP);
 		m_event = NULL;
 		m_targetVID = 0;
 		m_state = AUTO_HUNT_STOPPED;
@@ -384,7 +1095,11 @@ int CAutoHunt::OnPulse()
 	}
 
 	const DWORD now = get_dword_time();
-	if (HasActiveSubscription() && now >= m_dwNextActionTime)
+	if (PrepareConfiguredEffects(owner, now))
+		return PASSES_PER_SEC(1);
+
+	if (HasActiveSubscription() && m_potionsEnabled &&
+		now >= m_dwNextActionTime)
 	{
 		for (BYTE i = 0; i < 12; ++i)
 		{
@@ -393,12 +1108,21 @@ int CAutoHunt::OnPulse()
 
 			LPITEM configuredItem = owner->GetItem(
 				TItemPos(INVENTORY, m_itemCells[i]));
-			if (!IsAutoHuntItem(configuredItem) ||
-				!NeedsAutoHuntItem(owner, configuredItem, m_itemUsed[i]))
+			if (!IsAutoHuntItem(configuredItem))
+			{
+				ClearItemSlot(i);
+				continue;
+			}
+			if ((!IsAutoHuntHealthPotion(configuredItem) &&
+				 now < m_itemNextUseTimes[i]) ||
+				!NeedsAutoHuntItem(owner, configuredItem, m_itemUsed[i],
+					m_itemValues[i]))
 				continue;
 
 			SendAutoHuntAction(owner, 0, AUTO_HUNT_ACTION_USE_ITEM,
 				0, m_itemCells[i]);
+			if (!IsAutoHuntHealthPotion(configuredItem))
+				m_itemNextUseTimes[i] = now + m_itemValues[i] * 1000;
 			if (configuredItem->GetSubType() == USE_SPECIAL)
 				m_itemUsed[i] = true;
 			m_dwNextActionTime = now + 1000;
@@ -472,7 +1196,8 @@ int CAutoHunt::OnPulse()
 		// Skills/items are dispatched through the client's normal packet path.
 		// The server remains authoritative: UseSkill/UseItem perform all native
 		// validation when the client returns the corresponding CG packet.
-		if (HasActiveSubscription() && distance <= AUTO_HUNT_ATTACK_RANGE && m_skillCount)
+		if (HasActiveSubscription() && m_skillsEnabled &&
+			distance <= AUTO_HUNT_ATTACK_RANGE && m_skillCount)
 		{
 			for (BYTE tries = 0; tries < m_skillCount; ++tries)
 			{
@@ -493,12 +1218,15 @@ int CAutoHunt::OnPulse()
 					continue;
 
 				// Toggle skills turn off when cast again. Keep an existing buff active.
-				if (IS_SET(skill->dwFlag, SKILL_FLAG_TOGGLE) &&
+				if (IsAutoHuntBuffSkill(skill) &&
 					owner->FindAffect(skillVnum))
 					continue;
 
 				SendAutoHuntAction(owner, m_targetVID,
 					AUTO_HUNT_ACTION_USE_SKILL, skillVnum);
+				sys_log(0, "AUTO_HUNT skill request: %s vnum=%u target=%u level=%d cooldown=%u",
+					owner->GetName(), skillVnum, m_targetVID,
+					owner->GetSkillLevel(skillVnum), m_skillCooldowns[skillIndex] / 1000);
 				m_skillNextUseTimes[skillIndex] =
 					now + m_skillCooldowns[skillIndex];
 				break;
@@ -512,7 +1240,7 @@ int CAutoHunt::OnPulse()
 void CAutoHunt::Stop()
 {
 	LPCHARACTER owner = m_owner;
-	SendAutoHuntAction(owner, 0);
+	SendAutoHuntAction(owner, 0, AUTO_HUNT_ACTION_STOP);
 
 	if (m_event)
 		event_cancel(&m_event);
@@ -619,30 +1347,70 @@ bool CAutoHunt::SetAutoReviveEnabled(bool enabled)
 	return true;
 }
 
-bool CAutoHunt::SetSkill(DWORD skillVnum)
+void CAutoHunt::SetSkillsEnabled(bool enabled)
+{
+	m_skillsEnabled = enabled;
+}
+
+void CAutoHunt::SetPotionsEnabled(bool enabled)
+{
+	m_potionsEnabled = enabled;
+}
+
+bool CAutoHunt::SetSkill(DWORD skillVnum, DWORD cooldownSeconds)
 {
 	LPCHARACTER owner = m_owner;
-	if (!owner || !owner->IsPC() || !HasActiveSubscription() ||
-		skillVnum == 0 || skillVnum == SKILL_COMBO ||
-		skillVnum >= SKILL_MAX_NUM || !owner->CanUseSkill(skillVnum) ||
-		owner->GetSkillLevel(skillVnum) == 0)
+	const bool validOwner = owner && owner->IsPC();
+	const bool premium = HasActiveSubscription();
+	const bool validVnum = skillVnum > 0 && skillVnum != SKILL_COMBO &&
+		skillVnum < SKILL_MAX_NUM;
+	const bool canUse = validOwner && validVnum && owner->CanUseSkill(skillVnum);
+	const int skillLevel = validOwner && validVnum
+		? owner->GetSkillLevel(skillVnum) : 0;
+	if (!validOwner || !premium || !validVnum || !canUse ||
+		skillLevel == 0 || cooldownSeconds > 3600)
+	{
+		sys_log(0, "AUTO_HUNT skill rejected: %s vnum=%u cooldown=%u owner=%d premium=%d validVnum=%d canUse=%d level=%d",
+			owner ? owner->GetName() : "<null>", skillVnum, cooldownSeconds,
+			validOwner ? 1 : 0, premium ? 1 : 0, validVnum ? 1 : 0,
+			canUse ? 1 : 0, skillLevel);
 		return false;
+	}
 
 	CSkillProto* skill = CSkillManager::instance().Get(skillVnum);
-	if (!skill || (!IS_SET(skill->dwFlag, SKILL_FLAG_ATTACK) &&
-		!IS_SET(skill->dwFlag, SKILL_FLAG_TOGGLE)))
+	if (!IsAutoHuntSupportedSkill(skill))
+	{
+		sys_log(0, "AUTO_HUNT skill rejected by proto: %s vnum=%u proto=%d flags=%u affect=%u affect2=%u",
+			owner->GetName(), skillVnum, skill ? 1 : 0,
+			skill ? skill->dwFlag : 0,
+			skill ? skill->dwAffectFlag : 0,
+			skill ? skill->dwAffectFlag2 : 0);
 		return false;
+	}
 
 	for (BYTE i = 0; i < m_skillCount; ++i)
 	{
 		if (m_skillVnums[i] == skillVnum)
+		{
+			if (cooldownSeconds > 0)
+				m_skillCooldowns[i] = cooldownSeconds * 1000;
+			sys_log(0, "AUTO_HUNT skill accepted: %s vnum=%u slot=%u cooldown=%u count=%u",
+				owner->GetName(), skillVnum, i,
+				m_skillCooldowns[i] / 1000, m_skillCount);
 			return true;
+		}
 	}
 
 	if (m_skillCount >= sizeof(m_skillVnums) / sizeof(m_skillVnums[0]))
+	{
+		sys_log(0, "AUTO_HUNT skill rejected: %s skill limit=%u vnum=%u",
+			owner->GetName(), static_cast<unsigned>(sizeof(m_skillVnums) / sizeof(m_skillVnums[0])),
+			skillVnum);
 		return false;
+	}
 
 	const BYTE skillIndex = m_skillCount++;
+	m_skillsEnabled = true;
 	m_skillVnums[skillIndex] = skillVnum;
 
 	const float skillPower = 1.0f * owner->GetSkillPower(skillVnum) *
@@ -652,11 +1420,16 @@ bool CAutoHunt::SetSkill(DWORD skillVnum)
 	const int calculatedCooldown = baseCooldown > 0
 		? owner->ComputeCooltime(baseCooldown * 1000)
 		: 0;
-	m_skillCooldowns[skillIndex] = calculatedCooldown > 0
+	m_skillCooldowns[skillIndex] = cooldownSeconds > 0
+		? cooldownSeconds * 1000
+		: calculatedCooldown > 0
 		? static_cast<DWORD>(calculatedCooldown)
 		: 1000;
 	m_skillNextUseTimes[skillIndex] = 0;
 	m_dwNextActionTime = 0;
+	sys_log(0, "AUTO_HUNT skill accepted: %s vnum=%u slot=%u cooldown=%u count=%u",
+		owner->GetName(), skillVnum, skillIndex,
+		m_skillCooldowns[skillIndex] / 1000, m_skillCount);
 	return true;
 }
 
@@ -667,17 +1440,25 @@ void CAutoHunt::ClearConfiguration()
 	memset(m_skillNextUseTimes, 0, sizeof(m_skillNextUseTimes));
 	m_skillCount = 0;
 	m_nextSkillIndex = 0;
+	m_skillsEnabled = false;
+	m_potionsEnabled = false;
 	for (BYTE i = 0; i < 12; ++i)
+	{
 		m_itemCells[i] = WORD(-1);
+		m_itemValues[i] = 50;
+	}
 	memset(m_itemUsed, 0, sizeof(m_itemUsed));
+	memset(m_itemPendingUntil, 0, sizeof(m_itemPendingUntil));
+	memset(m_itemNextUseTimes, 0, sizeof(m_itemNextUseTimes));
 	m_dwNextActionTime = 0;
 }
 
-bool CAutoHunt::SetItemSlot(WORD itemCell, BYTE autoHuntSlot)
+bool CAutoHunt::SetItemSlot(WORD itemCell, BYTE autoHuntSlot, DWORD value)
 {
 	LPCHARACTER owner = m_owner;
 	if (!owner || !owner->IsPC() || autoHuntSlot >= 12 ||
-		itemCell >= INVENTORY_MAX_NUM || !HasActiveSubscription())
+		itemCell >= INVENTORY_MAX_NUM || !HasActiveSubscription() ||
+		value == 0 || value > 3600)
 		return false;
 
 	LPITEM item = owner->GetItem(TItemPos(INVENTORY, itemCell));
@@ -685,7 +1466,12 @@ bool CAutoHunt::SetItemSlot(WORD itemCell, BYTE autoHuntSlot)
 		return false;
 
 	m_itemCells[autoHuntSlot] = itemCell;
+	m_itemValues[autoHuntSlot] = IsAutoHuntHealthPotion(item)
+		? MIN(100, value) : value;
 	m_itemUsed[autoHuntSlot] = false;
+	m_itemPendingUntil[autoHuntSlot] = 0;
+	m_itemNextUseTimes[autoHuntSlot] = 0;
+	m_potionsEnabled = true;
 	m_dwNextActionTime = 0;
 	return true;
 }

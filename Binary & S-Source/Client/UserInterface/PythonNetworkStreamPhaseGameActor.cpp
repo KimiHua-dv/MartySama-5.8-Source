@@ -427,18 +427,31 @@ bool CPythonNetworkStream::RecvAutoHuntAttackPacket()
 	CInstanceBase* attacker =
 		CPythonCharacterManager::Instance().GetInstancePtr(packet.dwTargetVID);
 
-	if (attacker)
+	//auto_hunt: a zero VID means the server is preparing a skill/item or
+	//has no valid target; clear queued auto-attacks before dispatching it.
+	if (packet.dwTargetVID == 0)
+		CPythonPlayer::Instance().SetAutoHuntTargetVID(0);
+	else if (attacker)
 		CPythonPlayer::Instance().SetAutoHuntTargetVID(packet.dwTargetVID);
+
+	if (packet.wAction != AUTO_HUNT_ACTION_TARGET)
+		Tracenf("AutoHunt action received=%u target=%u skill=%u item=%u",
+			packet.wAction, packet.dwTargetVID, packet.dwSkillVnum,
+			packet.wItemCell);
 
 	switch (packet.wAction)
 	{
 		case AUTO_HUNT_ACTION_USE_SKILL:
 			if (packet.dwSkillVnum != 0)
-				CPythonPlayer::Instance().UseAutoHuntSkill(packet.dwSkillVnum);
+				CPythonPlayer::Instance().QueueAutoHuntSkill(packet.dwSkillVnum);
 			break;
 
 		case AUTO_HUNT_ACTION_USE_ITEM:
-			SendItemUsePacket(TItemPos(INVENTORY, packet.wItemCell));
+			CPythonPlayer::Instance().QueueAutoHuntItem(packet.wItemCell);
+			break;
+
+		case AUTO_HUNT_ACTION_STOP:
+			CPythonPlayer::Instance().ClearAutoHuntAction();
 			break;
 
 		case AUTO_HUNT_ACTION_TARGET:

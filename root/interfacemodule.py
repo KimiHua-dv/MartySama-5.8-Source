@@ -145,6 +145,16 @@ class Interface(object):
 			self.wndAutoHunt = uiAutoHunt.Window()
 		self.wndAutoHunt.SetStatus(status)
 
+	def SetAutoHuntConfig(self, *args):
+		if self.wndAutoHunt is None:
+			self.wndAutoHunt = uiAutoHunt.Window()
+		self.wndAutoHunt.SetServerConfiguration(*args)
+
+	def SetAutoHuntProfiles(self, currentProfile, savedMask, *profileNames):
+		if self.wndAutoHunt is None:
+			self.wndAutoHunt = uiAutoHunt.Window()
+		self.wndAutoHunt.SetProfiles(currentProfile, savedMask, *profileNames)
+
 	def __MakeUICurtain(self):
 		wndUICurtain = ui.Bar("TOP_MOST")
 		wndUICurtain.SetSize(wndMgr.GetScreenWidth(), wndMgr.GetScreenHeight())
