@@ -4872,6 +4872,24 @@ ACMD(do_auto_hunt)
 		}
 		autoHunt->ClearConfiguration();
 	}
+	else if (!strcmp(arg1, "dragon_buffs"))
+	{
+		DWORD mask = 0;
+		const bool validMask = arg2[0] && str_to_number(mask, arg2) && mask <= 7;
+		CAutoHunt* autoHunt = ch->CreateAutoHunt();
+		if (!validMask)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: mascara de buffs invalida.");
+		else if (!autoHunt)
+			ch->ChatPacket(CHAT_TYPE_INFO, "Configure o Auto Hunt antes de iniciar.");
+		else if (mask && !autoHunt->HasActiveSubscription())
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: assinatura premium necessaria para buffs.");
+		else if (autoHunt->IsRunning())
+			ch->ChatPacket(CHAT_TYPE_INFO, "Pare o Auto Hunt antes de alterar os buffs.");
+		else if (!autoHunt->SetDragonBuffMask(static_cast<BYTE>(mask)))
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: buffs Dragon Shaman nao estao disponiveis para esta classe.");
+		else
+			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: buffs Dragon Shaman atualizados.");
+	}
 	else if (!strcmp(arg1, "skills_enabled") || !strcmp(arg1, "potions_enabled"))
 	{
 		int enabled = 0;
@@ -5017,17 +5035,16 @@ ACMD(do_auto_hunt)
 	{
 		DWORD itemCell = 0;
 		DWORD autoHuntSlot = 0;
-		DWORD itemValue = 50;
+		DWORD itemValue = 0;
+		const bool validItemValue = !arg4[0] || str_to_number(itemValue, arg4);
 		str_to_number(itemCell, arg2);
 		str_to_number(autoHuntSlot, arg3);
-		if (arg4[0] && !str_to_number(itemValue, arg4))
-			itemValue = 0;
 		CAutoHunt* autoHunt = ch->CreateAutoHunt();
 		if (!autoHunt)
 			ch->ChatPacket(CHAT_TYPE_INFO, "Inicie o Auto Hunt antes de configurar.");
 		else if (!autoHunt->HasActiveSubscription())
 			ch->ChatPacket(CHAT_TYPE_INFO, "Auto Hunt: sua assinatura premium nao esta ativa.");
-		else if (itemCell > 65535 || autoHuntSlot >= 12 || itemValue == 0 || itemValue > 3600 ||
+		else if (itemCell > 65535 || autoHuntSlot >= 12 || !validItemValue || itemValue > 3600 ||
 			!autoHunt->SetItemSlot(static_cast<WORD>(itemCell), static_cast<BYTE>(autoHuntSlot), itemValue))
 			ch->ChatPacket(CHAT_TYPE_INFO, "Slot invalido ou item nao suportado pelo Auto Hunt.");
 		else
@@ -5035,6 +5052,6 @@ ACMD(do_auto_hunt)
 	}
 	else
 	{
-		ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt start | stop | save | clear | profiles | profile <save|load> <1-10> [nomeHex] | levels <filtro0|1> <somenteMetins0|1> <-100..0> <0..100> | focus <0|1> <3..30m> | revive <0|1> | skill <vnum> [recarga_segundos] | item <slot_mochila> <espaco_0-11> [valor]");
+		ch->ChatPacket(CHAT_TYPE_INFO, "Uso: /auto_hunt start | stop | save | clear | profiles | profile <save|load> <1-10> [nomeHex] | levels <filtro0|1> <somenteMetins0|1> <-100..0> <0..100> | focus <0|1> <3..30m> | revive <0|1> | skill <vnum> [recarga_segundos] | dragon_buffs <mask_0-7> | item <slot_mochila> <espaco_0-11> [valor]");
 	}
 }

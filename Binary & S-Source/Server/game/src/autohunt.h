@@ -58,9 +58,13 @@ class CAutoHunt
 		void SetManualTarget(LPCHARACTER victim);
 		void ClearConfiguration();
 		bool SetSkill(DWORD skillVnum, DWORD cooldownSeconds = 0);
-		bool SetItemSlot(WORD itemCell, BYTE autoHuntSlot, DWORD value = 50);
+		bool SetItemSlot(WORD itemCell, BYTE autoHuntSlot, DWORD value = 0);
 		bool ClearItemSlot(BYTE autoHuntSlot);
 		void SetSkillsEnabled(bool enabled);
+		bool SetDragonBuffMask(BYTE mask);
+		BYTE GetDragonBuffMask() const { return m_dragonBuffMask; }
+		bool IsCastingDragonBuff(DWORD skillVnum) const;
+		bool UseDragonBuffSkill(DWORD skillVnum);
 		void SetPotionsEnabled(bool enabled);
 		bool SaveConfiguration(bool resumeOnLogin);
 		void LoadConfiguration();
@@ -88,6 +92,9 @@ class CAutoHunt
 		BYTE m_skillCount;
 		BYTE m_nextSkillIndex;
 		bool m_skillsEnabled;
+		BYTE m_dragonBuffMask;
+		DWORD m_dragonBuffNextUseTimes[3];
+		DWORD m_dwCastingDragonBuff;
 		bool m_potionsEnabled;
 		WORD m_itemCells[12];
 		DWORD m_itemValues[12];

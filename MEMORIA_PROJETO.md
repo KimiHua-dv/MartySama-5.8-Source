@@ -199,3 +199,14 @@ Mantenha curto: só o que muda decisões futuras. Detalhe de código fica no rep
 - Migração versão 2 recalcula valores antigos genéricos de 50 segundos para a duração real do item no proto/socket; cura HP/SP permanece configurada em percentual. Valores explicitamente salvos depois desta versão são preservados.
 - `git diff --check` sem erros de espaço. Compilação e teste de jogo pendentes. Recompilar game e empacotar root/uiscript; validar exibição da lista, atualização de stack, remoção ao zerar, duração de blend/efeitos e limiar de cura.
 - Arquivos: `Server/game/src/autohunt.cpp`, `Server/game/src/autohunt.h`, `Server/game/src/cmd_gm.cpp`, `root/uiAutoHunt.py`.
+
+### 2026-12-03 — Auto Hunt (intervalo da capa da coragem)
+- `UNIQUE_ITEM_CAPE_OF_COURAGE` (VNUM 70038) agora repete o uso conforme o campo editável do slot, com padrão de 5 segundos. O servidor não a marca como item `USE_SPECIAL` de uso único; os outros itens especiais mantêm a regra anterior.
+- Configurações antigas com o padrão anterior de 1 segundo são migradas para 5 segundos. O comando sem intervalo também aplica 5 segundos somente à capa e preserva 50 para os demais itens.
+- Arquivos: `Server/game/src/autohunt.cpp`, `Server/game/src/autohunt.h`, `Server/game/src/cmd_gm.cpp`, `root/uiAutoHunt.py`. Compilação e teste ainda pendentes.
+- Buffs: a implementação existente já detecta skills de buff toggle/self-only, usa `CanUseSkill()` para validar a classe e reaplica affects ausentes ao iniciar/ressuscitar. O escopo pedido para buffs de outras classes precisa ser esclarecido antes de alterar essa regra.
+### 2026-12-03 — Auto Hunt (buffs Dragon Shaman)
+- Adicionadas opções separadas para Bênção (SKILL_HOSIN/94), Poder Reflectivo (SKILL_REFLECT/95) e Ajuda do Dragão (SKILL_GICHEON/96), salvas na configuração geral e em cada perfil por máscara de bits.
+- Para personagens exceto Shaman Dragão (JOB_SHAMAN, skill group 1), o servidor aplica as skills nativas em Perfect Master (nível 40) com a lógica/cooldown calculados pelo `skill_proto`; após morrer/expirar o affect, a preparação tenta religar antes de retomar ataques. A skill level temporária é restaurada imediatamente após o cast e não altera a árvore salva do personagem. Shaman Dragão é bloqueado para evitar duplicar a própria camada de buffs.
+- Interface acrescenta três botões e sincroniza a máscara no `AutoHuntConfig`; o painel cresceu verticalmente para acomodá-los.
+- Arquivos: `Server/game/src/autohunt.cpp`, `Server/game/src/autohunt.h`, `Server/game/src/char_skill.cpp`, `Server/game/src/cmd_gm.cpp`, `root/uiAutoHunt.py`, `uiscript/autohunt.py`. Compilação e teste em jogo pendentes.

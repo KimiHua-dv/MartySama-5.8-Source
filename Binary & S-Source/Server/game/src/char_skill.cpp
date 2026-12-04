@@ -5,6 +5,7 @@
 #include "config.h"
 #include "vector.h"
 #include "char.h"
+#include "autohunt.h"
 #include "char_manager.h"
 #include "battle.h"
 #include "desc.h"
@@ -3602,6 +3603,9 @@ const DWORD GetRandomSkillVnumByGroup(BYTE bJob, BYTE bSkillGroup)
 bool CHARACTER::CanUseSkill(DWORD dwSkillVnum) const
 {
 	if (0 == dwSkillVnum) return false;
+	CAutoHunt* autoHunt = GetAutoHunt();
+	if (autoHunt && autoHunt->IsCastingDragonBuff(dwSkillVnum))
+		return true;
 
 	if (0 < GetSkillGroup())
 	{

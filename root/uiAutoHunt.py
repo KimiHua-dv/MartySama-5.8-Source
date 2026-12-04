@@ -31,6 +31,7 @@ class Window(ui.ScriptWindow):
 		self.isLoaded = False
 		self.isActive = False
 		self.skillsEnabled = False
+		self.dragonBuffMask = 0
 		self.potionsEnabled = False
 		self.attackFilterEnabled = False
 		self.metinsOnly = False
@@ -71,6 +72,10 @@ class Window(ui.ScriptWindow):
 		self.startButton = self.GetChild("start_button")
 		self.stopButton = self.GetChild("stop_button")
 		self.skillsStateButton = self.GetChild("skills_state")
+		self.dragonBuffButtons = [
+			self.GetChild("dragon_blessing_state"),
+			self.GetChild("dragon_reflect_state"),
+			self.GetChild("dragon_help_state")]
 		self.potionsStateButton = self.GetChild("potions_state")
 		self.attackStateButton = self.GetChild("attack_state")
 		self.levelFilterButton = self.GetChild("level_filter_button")
@@ -132,6 +137,9 @@ class Window(ui.ScriptWindow):
 		self.stopButton.SetEvent(ui.__mem_func__(self.Stop))
 		self.saveButton.SetEvent(ui.__mem_func__(self.Save))
 		self.skillsStateButton.SetEvent(ui.__mem_func__(self.ToggleSkills))
+		for buffIndex, button in enumerate(self.dragonBuffButtons):
+			button.SetEvent(ui.__mem_func__(self.ToggleDragonBuff), buffIndex)
+		self.RefreshDragonBuffButtons()
 		self.potionsStateButton.SetEvent(ui.__mem_func__(self.TogglePotions))
 		self.attackStateButton.SetEvent(ui.__mem_func__(self.ToggleAttackFilter))
 		self.attackStateButton.SetText("Off")
@@ -263,7 +271,7 @@ class Window(ui.ScriptWindow):
 			values = [int(value) for value in args]
 		except (TypeError, ValueError):
 			return
-		if len(values) not in (34, 46, 58):
+		if len(values) not in (34, 46, 58, 59):
 			return
 
 		self.isActive = bool(values[0])
@@ -276,6 +284,7 @@ class Window(ui.ScriptWindow):
 		self.focusEnabled = bool(values[7])
 		self.focusRangeMeters = max(3, min(30, values[8]))
 		self.resurrectionEnabled = bool(values[9])
+		self.dragonBuffMask = (values[58] & 7) if len(values) >= 59 else 0
 
 		self.skillDict = {}
 		self.serverSkillVnums = {}
@@ -299,7 +308,7 @@ class Window(ui.ScriptWindow):
 			if savedCell > 0:
 				self.potionDict[uiSlot] = savedCell - 1
 		self.potionValues = {}
-		if len(values) == 58:
+		if len(values) >= 58:
 			for uiSlot, value in enumerate(values[46:58]):
 				if uiSlot not in self.potionDict:
 					continue
@@ -311,6 +320,7 @@ class Window(ui.ScriptWindow):
 					self.potionValues[uiSlot] = value
 
 		self.skillsStateButton.SetText("On" if self.skillsEnabled else "Off")
+		self.RefreshDragonBuffButtons()
 		self.potionsStateButton.SetText("On" if self.potionsEnabled else "Off")
 		self.attackStateButton.SetText("On" if self.attackFilterEnabled else "Off")
 		self.metinsOnlyStateButton.SetText("On" if self.metinsOnly else "Off")
@@ -377,6 +387,18 @@ class Window(ui.ScriptWindow):
 		self.skillsEnabled = not self.skillsEnabled
 		self.skillsStateButton.SetText(
 			"On" if self.skillsEnabled else "Off")
+
+	def RefreshDragonBuffButtons(self):
+		for buffIndex, button in enumerate(self.dragonBuffButtons):
+			button.SetText("On" if self.dragonBuffMask & (1 << buffIndex) else "Off")
+
+	def ToggleDragonBuff(self, buffIndex):
+		if self.isActive:
+			chat.AppendChat(chat.CHAT_TYPE_INFO,
+				"Pare o Auto Hunt antes de alterar os buffs.")
+			return
+		self.dragonBuffMask ^= 1 << buffIndex
+		self.RefreshDragonBuffButtons()
 
 	def TogglePotions(self):
 		if self.isActive:
@@ -620,6 +642,10 @@ class Window(ui.ScriptWindow):
 			self.RefreshSkills()
 
 	def GetPotionDisplayValue(self, itemVnum, inventorySlot):
+		#auto_hunt: courage cape repeats on a configurable five-second interval.
+		if itemVnum == 70038:
+			return "5"
+
 		item.SelectItem(itemVnum)
 		itemType = item.GetItemType()
 		subType = item.GetItemSubType()
@@ -763,6 +789,10 @@ class Window(ui.ScriptWindow):
 			int(self.skillsEnabled))
 		net.SendChatPacket("/auto_hunt potions_enabled %d" %
 			int(self.potionsEnabled))
+		#auto_hunt: this command returns a full configuration snapshot, so send it
+		#after the skill/item commands above have rebuilt the server-side state.
+		net.SendChatPacket("/auto_hunt dragon_buffs %d" %
+			self.dragonBuffMask)
 
 	def Save(self):
 		if self.isActive:
